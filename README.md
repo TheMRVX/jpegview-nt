@@ -6,121 +6,111 @@
 [![License](https://img.shields.io/github/license/TheMRVX/jpegview-nt)](LICENSE)
 [![Build](https://github.com/TheMRVX/jpegview-nt/actions/workflows/build-release-x64.yml/badge.svg)](https://github.com/TheMRVX/jpegview-nt/actions/workflows/build-release-x64.yml)
 
-JPEGView-nt is a lean and fast image viewer for Windows. This repository (`TheMRVX/jpegview-nt`) is a fork of [aviscaerulea/jpegview-nt](https://github.com/aviscaerulea/jpegview-nt) (which is itself 120 commits ahead of [sylikc/jpegview](https://github.com/sylikc/jpegview) `v1.3.46.0` / `master`), with expanded format support, updated decoders, security fixes, and improved display speed. It can display HEIC/HEIF and SVG, and AVX2 instructions combined with multithreaded processing keep even large images responsive.
+A small, fast image viewer for Windows. No installer, no background services —
+unzip it and open a picture.
 
-For the full history of upstream and fork changes, see [CHANGELOG.txt](CHANGELOG.txt).
+This is my fork of [aviscaerulea/jpegview-nt](https://github.com/aviscaerulea/jpegview-nt),
+which in turn builds on [sylikc/jpegview](https://github.com/sylikc/jpegview)
+(`v1.3.46.0`, commit `efd55a1`). Compared to sylikc's version it opens more
+formats (SVG, newer HEIC/AVIF/JPEG XL decoders), uses AVX2 and more CPU cores,
+and fixes a number of crashes and hangs. See [CHANGELOG.txt](CHANGELOG.txt) for
+the details.
 
-## Features
+## What it opens
 
-- Formats: 23 built-in extensions including JPEG, PNG, WebP, HEIC/HEIF/HIF, AVIF, JPEG XL, SVG, ICO/WMF/EMF, and camera RAW
-- Fast display: SIMD arithmetic, multithreaded processing, and a read-ahead cache working together
-- Image adjustment: sharpness, color balance, contrast, rotation, and perspective while viewing
-- Slideshow: plays the images in a folder one after another
-- Portable operation: no installation required; run it straight from the extracted folder
-- Multilingual UI: 29 languages, auto-detected from the Windows locale
-
-### Supported Image Formats
-
-| Category | Formats |
+| Kind | Formats |
 | --- | --- |
-| Common | JPEG (jpg, jpeg, jfif), PNG (including APNG), GIF, BMP, TIFF |
-| Modern | WebP, JPEG XL, HEIF/HEIC/HIF, AVIF, QOI |
+| Everyday | JPEG, PNG/APNG, GIF, BMP, TIFF |
+| Newer | WebP, AVIF, HEIC/HEIF/HIF, JPEG XL, QOI |
 | Vector | SVG, SVGZ |
 | Other | TGA, PSD/PSB, ICO, WMF, EMF |
-| Camera RAW | DNG, CR2/CR3, NEF, ARW, ORF, RW2, RAF, and more |
-| Via WIC | WDP, HDP, JXR |
+| Camera RAW | DNG, CR2, CR3, NEF, ARW, ORF, RW2, RAF and [whatever LibRaw supports](https://www.libraw.org/supported-cameras) |
+| Through WIC | JXR, WDP, HDP |
 
-For the full list of supported camera models, see [LibRaw supported cameras](https://www.libraw.org/supported-cameras). Formats not listed above are still displayed through Windows Imaging Component when Windows itself supports them.
+Anything Windows itself can decode (via WIC) will usually open too.
 
-### Fork Lineage & Changes from Upstream
+Besides viewing, you can tweak sharpness, contrast, color balance, rotation and
+perspective on the fly, run a slideshow over a folder, and switch the UI between
+30 languages (it picks your Windows language by default).
 
-`TheMRVX/jpegview-nt` → forked from `aviscaerulea/jpegview-nt` → forked from `sylikc/jpegview` (`v1.3.46.0` / `master`, commit `efd55a1`).
+## Download
 
-| Category | Details |
-| --- | --- |
-| Formats | Added SVG/SVGZ display (`lunasvg` + `zlib`, with `<image>` elements sanitized). HEIC falls back to the built-in Windows decoder (WIC) when decoding fails |
-| Performance | Enabled AVX2 instructions, raised the parallel processing limit to 64 logical cores, wired `CPUCoresUsed` into AVIF/HEIF decoders, parallelized alpha blending, and integrated `mimalloc` |
-| Security & Stability | Fixed decoder thread races, `ProcessingThreadPool` edge-case hangs, `ParameterDB` sharing violations, PNG `longjmp` handling, EXIF thumbnail bounds checks, and legacy `dcraw` fallback |
-| Dependencies | Updated libjpeg-turbo, libwebp, libjxl (with brotli 1.2.1), libheif, libde265, libavif, dav1d, LibRaw, and lcms2 |
-| Language Priority | English is the primary (#1) language across documentation, INI templates, scripts, and source comments; Japanese is retained as secondary (#2) (`README.ja.md`, `CLAUDE.ja.md`, `src/JPEGView/Config/doc/JPEGView.ja.ini`) |
+You need 64-bit Windows 10 or 11 and a CPU with AVX2 (roughly anything from
+2013 onwards — Intel Haswell / AMD Excavator or newer).
 
-## Installation
+1. Grab the ZIP from the [latest release](https://github.com/TheMRVX/jpegview-nt/releases/latest).
+2. Extract it somewhere you can write to.
+3. Run `JPEGView.exe`.
 
-### Requirements
+Settings are saved next to the exe, so don't put it under `Program Files`.
 
-- Windows 10/11, 64-bit
-- A CPU with AVX2 support
-
-### Steps
-
-#### From the release ZIP
-
-Download the ZIP from the [releases page](https://github.com/TheMRVX/jpegview-nt/releases/latest) and extract it anywhere. Run `JPEGView.exe` from the extracted folder as-is.
-
-By default the settings are saved next to the executable, so do not place the folder under `Program Files`, where writing is not permitted.
-
-#### Upstream Scoop Bucket (aviscaerulea/jpegview-nt)
-
-The Scoop bucket below distributes the upstream `aviscaerulea/jpegview-nt` build rather than `TheMRVX/jpegview-nt`:
+There is also a Scoop package, but it installs **aviscaerulea's** build, not
+this fork:
 
 ```shell
 scoop bucket add aviscaerulea https://github.com/aviscaerulea/scoop-bucket
 scoop install jpegview-nt
 ```
 
-## Usage
+## Using it
 
-Drag an image file onto `JPEGView.exe`, or pick `JPEGView.exe` from the Explorer "Open with" menu. You can then browse through the other images in the same folder in order.
+Drop an image on `JPEGView.exe` or use "Open with" in Explorer. Once it's open
+you can step through the rest of the folder.
 
-The main key bindings are as follows.
-
-| Input | Action |
+| Key | What it does |
 | --- | --- |
-| ← / → | Move to the previous or next image |
-| Mouse wheel | Move to the previous or next image |
-| Space | Toggle between fit-to-screen and actual size |
-| Ctrl + ↑ / ↓ | Zoom in, zoom out |
-| F11 | Toggle full screen |
-| Ctrl + N | Toggle the navigation panel |
-| Ctrl + C | Copy the image to the clipboard |
-| Ctrl + S | Save the image |
+| ← / → or mouse wheel | Previous / next image |
+| Space | Fit to screen ↔ 100% |
+| Ctrl + ↑ / ↓ | Zoom in / out |
+| F11 | Full screen |
+| Ctrl + N | Show the navigation panel |
+| Ctrl + C | Copy image |
+| Ctrl + S | Save |
 
-Editing panels such as rotation, cropping, and perspective correction are opened from the navigation panel at the bottom of the window.
+Cropping, rotation and perspective correction live in the navigation panel at
+the bottom of the window.
 
-## Configuration
+## Settings
 
-Settings are stored in `JPEGView.ini` next to the executable. Every entry carries an inline English comment; a Japanese-commented reference copy is preserved in `doc/JPEGView.ja.ini` (`src/JPEGView/Config/doc/JPEGView.ja.ini`).
+Everything is in `JPEGView.ini`, and each option is commented in the file
+itself. A Japanese-commented copy is in `doc/JPEGView.ja.ini`. The ones you're
+most likely to touch:
 
-| Key | Description |
-| --- | --- |
-| `StoreToEXEPath` | Where settings are saved. `true` for the folder holding the executable, `false` for the user application data folder |
-| `CPUCoresUsed` | Number of CPU cores used for image processing. `0` auto-detects logical cores (or `1`..`64`) |
-| `ReadAheadBuffers` | Number of read-ahead buffers (`2`..`8`, default `5`). Larger values speed up sequential browsing and use more memory |
-| `Language` | UI language. `auto` follows the Windows locale |
+| Key | Default | Notes |
+| --- | --- | --- |
+| `StoreToEXEPath` | `true` | `false` saves settings to `%AppData%` instead |
+| `CPUCoresUsed` | `0` | `0` = use all logical cores, or set `1`–`64` |
+| `ReadAheadBuffers` | `5` | `2`–`8`; more = faster browsing, more RAM |
+| `Language` | `auto` | Follows Windows unless set |
 
-Key bindings are changed in `KeyMap.txt`, located in the same folder.
+To change key bindings, copy `KeyMap.txt.default` to `KeyMap.txt` and edit
+that.
 
-## Limitations
+## Known limitations
 
-- Only a 64-bit build is distributed; no 32-bit build and no MSI installer
-- The application will not start on a CPU without AVX2 support
-- The executable is not code-signed, so SmartScreen shows a warning on first launch
-- Photos and other images embedded in an SVG are not shown, for security reasons
-- The bundled documentation (`doc` folder) is from upstream and does not cover all fork changes
+- x64 only. No 32-bit build, no MSI.
+- Won't start without AVX2.
+- The exe isn't signed, so SmartScreen will complain the first time.
+- Images embedded inside SVG files are deliberately not loaded.
+- The help files in `doc/` come from upstream and don't mention fork-specific
+  changes.
 
-## Documentation & Governance
+## Building and contributing
 
-This repository follows a Spec-Driven Development (SDD) & Docs-as-Code layout:
+Build with Visual Studio 2022 (or 2026) on Windows:
 
-- [AGENTS.md](AGENTS.md) — governance, build commands, and operational boundaries
-- [docs/specs/PRODUCT-SPEC.md](docs/specs/PRODUCT-SPEC.md) — enduring product scope, non-goals, and acceptance criteria
-- [docs/specs/TECHNICAL-SPEC.md](docs/specs/TECHNICAL-SPEC.md) — architecture, bundled library versions, contracts, and performance design
-- [docs/architecture/SYSTEM-ARCHITECTURE.md](docs/architecture/SYSTEM-ARCHITECTURE.md) — Mermaid C4 and pipeline diagrams
-- [docs/decisions/](docs/decisions/) — immutable MADR v4.0.0 architecture decision records
-- [docs/plans/PLAN.md](docs/plans/PLAN.md) — active upstream stabilization and wave execution plan
+```bat
+build.bat src\JPEGView.sln Release x64
+```
+
+Always build the solution, not the `.vcxproj` on its own. Contributor rules
+live in [AGENTS.md](AGENTS.md); design notes and decisions are under
+[docs/](docs/) (start with the [technical spec](docs/specs/TECHNICAL-SPEC.md)
+and the [ADRs](docs/decisions/)).
 
 ## License
 
-The application itself is licensed under the GNU General Public License v2. See [LICENSE](LICENSE) for details.
+GPL v2 — see [LICENSE](LICENSE).
 
-The bundled libheif, libde265, and LibRaw are LGPL-licensed, so they are shipped as DLLs rather than statically linked. Users are free to replace those DLLs.
+libheif, libde265 and LibRaw are LGPL, so they ship as separate DLLs that you
+can swap out for your own builds.
