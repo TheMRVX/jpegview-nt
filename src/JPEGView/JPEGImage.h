@@ -409,6 +409,7 @@ private:
 	bool m_bIsProcessedNoParamDB;
 	CRotationParams m_rotationParams; // current rotation
 	bool m_bRotationByEXIF; // is the rotation given by EXIF
+	bool m_bMirroredByEXIF; // was the image mirrored horizontally once on load due to EXIF orientation
 
 	// This is the geometry that was requested during last GetDIB() call
 	CSize m_FullTargetSize; 
@@ -494,6 +495,9 @@ private:
 
 	// Get if from source to target size it is down or upsampling
 	EResizeType GetResizeType(CSize targetSize, CSize sourceSize);
+
+	// Returns true when EXIF orientation should be applied (AutoRotateEXIF enabled and thumbnail matches)
+	bool ShouldApplyEXIFOrientation() const;
 
 	// Gets the rotation from EXIF if available
 	int GetRotationFromEXIF(int nOrigRotation);
