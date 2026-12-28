@@ -236,7 +236,7 @@ CJPEGProvider::CImageRequest* CJPEGProvider::StartRequestAndWaitUntilReady(LPCTS
 
 void CJPEGProvider::StartNewRequestBundle(CFileList* pFileList, EReadAheadDirection eDirection, 
 										  const CProcessParams & processParams, int nNumRequests, CImageRequest* pLastReadyRequest) {
-	if (nNumRequests == 0 || pFileList == NULL) {
+	if (nNumRequests == 0 || pFileList == NULL || !pFileList->IsFileListReady()) {
 		return;
 	}
 	for (int i = 0; i < nNumRequests; i++) {
