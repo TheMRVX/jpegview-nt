@@ -57,3 +57,6 @@ jobs:
             src/JPEGView/bin/x64/Release/language/**
             src/JPEGView/bin/x64/Release/doc/**
             LICENSE
+            COPYING.txt
+            THIRD-PARTY-NOTICES.md
+            licenses/**

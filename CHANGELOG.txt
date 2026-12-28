@@ -2,6 +2,10 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- License compliance: release ZIP now ships the full GPL v2 text
+  (COPYING.txt), THIRD-PARTY-NOTICES.md and verbatim license texts for all
+  bundled libraries in licenses/. Added fork copyright lines to LICENSE and
+  corrected README license wording to GPL v2 or later.
 - Promoted English to primary (#1) language across README, developer docs
   (CLAUDE.md), INI config templates, scripts, and source comments while
   preserving Japanese as secondary (#2) (README.ja.md, CLAUDE.ja.md,

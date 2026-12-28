@@ -110,7 +110,10 @@ and the [ADRs](docs/decisions/)).
 
 ## License
 
-GPL v2 — see [LICENSE](LICENSE).
+GPL v2 or later — see [LICENSE](LICENSE) and the full text in
+[COPYING.txt](COPYING.txt).
 
-libheif, libde265 and LibRaw are LGPL, so they ship as separate DLLs that you
-can swap out for your own builds.
+Bundled libraries keep their own licenses; they're listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) with full texts in
+[licenses/](licenses/). libheif, libde265 and LibRaw are LGPL, so they ship as
+separate DLLs that you can swap out for your own builds.

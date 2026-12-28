@@ -58,6 +58,9 @@ jobs:
           Copy-Item "$srcDir\language" $tempDir -Recurse
           Copy-Item "$srcDir\doc" $tempDir -Recurse
           Copy-Item "LICENSE" $tempDir
+          Copy-Item "COPYING.txt" $tempDir
+          Copy-Item "THIRD-PARTY-NOTICES.md" $tempDir
+          Copy-Item "licenses" $tempDir -Recurse
 
           Compress-Archive -Path "$tempDir\*" `
             -DestinationPath "out\JPEGView-nt-${version}_x64.zip" `

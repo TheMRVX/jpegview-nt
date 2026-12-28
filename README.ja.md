@@ -120,6 +120,6 @@ scoop install jpegview-nt
 
 ## ライセンス
 
-本体は GNU General Public License v2 です。詳細は [LICENSE](LICENSE) を参照してください。
+本体は GNU General Public License v2 以降（GPL-2.0-or-later）です。詳細は [LICENSE](LICENSE) と [COPYING.txt](COPYING.txt) を参照してください。
 
-同梱する libheif、libde265、LibRaw は LGPL のため、静的リンクせず DLL として配布しています。利用者はこれらの DLL を差し替えられます。
+同梱するサードパーティライブラリとそのライセンスは [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) にまとめ、各ライセンス全文を [licenses/](licenses/) に収録しています。libheif、libde265、LibRaw は LGPL のため、静的リンクせず DLL として配布しています。利用者はこれらの DLL を差し替えられます。
