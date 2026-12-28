@@ -12,21 +12,21 @@ For the full history of upstream and fork changes, see [CHANGELOG.txt](CHANGELOG
 
 ## Features
 
-- Formats: 19 built-in including JPEG, PNG, WebP, HEIC/HEIF, AVIF, JPEG XL, SVG, and camera RAW
+- Formats: 23 built-in extensions including JPEG, PNG, WebP, HEIC/HEIF/HIF, AVIF, JPEG XL, SVG, ICO/WMF/EMF, and camera RAW
 - Fast display: SIMD arithmetic, multithreaded processing, and a read-ahead cache working together
 - Image adjustment: sharpness, color balance, contrast, rotation, and perspective while viewing
 - Slideshow: plays the images in a folder one after another
 - Portable operation: no installation required; run it straight from the extracted folder
-- Multilingual UI: 28 languages, auto-detected from the Windows locale
+- Multilingual UI: 29 languages, auto-detected from the Windows locale
 
 ### Supported Image Formats
 
 | Category | Formats |
 | --- | --- |
 | Common | JPEG (jpg, jpeg, jfif), PNG (including APNG), GIF, BMP, TIFF |
-| Modern | WebP, JPEG XL, HEIF/HEIC, AVIF, QOI |
+| Modern | WebP, JPEG XL, HEIF/HEIC/HIF, AVIF, QOI |
 | Vector | SVG, SVGZ |
-| Other | TGA, PSD/PSB |
+| Other | TGA, PSD/PSB, ICO, WMF, EMF |
 | Camera RAW | DNG, CR2/CR3, NEF, ARW, ORF, RW2, RAF, and more |
 | Via WIC | WDP, HDP, JXR |
 

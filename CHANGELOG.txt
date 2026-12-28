@@ -11,6 +11,17 @@ JPEGView Changelog
   aviscaerulea/jpegview-nt and sylikc/jpegview.
 - Synchronized CHANGELOG.txt with post-v1.3.46 sylikc/jpegview:master commits
   and all 120 commits from aviscaerulea/jpegview-nt.
+- Ported Wave 1 upstream improvements from sylikc/jpegview:
+  * Fixed EXIFReader off-by-one bounds checks (#361) with 2-byte start-pointer
+    guards, and parsed GPS IFD before returning when ExifIFD is absent (#357).
+  * Fixed JXL size_t loop index overflow (#330), added large-TIFF WIC fallback
+    and size_t allocator callbacks (#331), and aligned WICLoader x64
+    MAX_IMAGE_PIXELS with JPEGView's 500M px cap.
+  * Added LongPathAware Windows application manifest (#328 / #74).
+  * Added ICO/WMF/EMF magic-byte & extension detection (#370), added Fujifilm
+    .hif to internal FileList endings (#360), and raised MAX_ENDINGS to 128.
+  * Added Dutch (nl) UI translation (#406) at Config/language/strings_nl.txt
+    (28 -> 29 languages) and updated docs/INI language lists.
 
 [1.3.46.0-nt] 2026-01 to 2026-12 - aviscaerulea/jpegview-nt (120 commits ahead of sylikc/jpegview:master)
 New features:
