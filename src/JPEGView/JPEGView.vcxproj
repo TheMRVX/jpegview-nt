@@ -133,6 +133,7 @@
     </Link>
     <Manifest>
       <EnableDPIAwareness>true</EnableDPIAwareness>
+      <AdditionalManifestFiles>LongPathAware.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
     </Manifest>
     <PostBuildEvent>
       <Command>call "$(SolutionDir)..\extras\scripts\JPEGView.vcxproj-postbuild-event.bat" "$(PlatformArchitecture)" "$(ProjectName)" "$(ProjectDir)" "$(OutDirFullPath)"</Command>
@@ -182,6 +183,7 @@
     </Link>
     <Manifest>
       <EnableDPIAwareness>true</EnableDPIAwareness>
+      <AdditionalManifestFiles>LongPathAware.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
     </Manifest>
     <PostBuildEvent>
       <Command>call "$(SolutionDir)..\extras\scripts\JPEGView.vcxproj-postbuild-event.bat" "$(PlatformArchitecture)" "$(ProjectName)" "$(ProjectDir)" "$(OutDirFullPath)"</Command>
@@ -237,6 +239,7 @@
     </Link>
     <Manifest>
       <EnableDPIAwareness>true</EnableDPIAwareness>
+      <AdditionalManifestFiles>LongPathAware.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
     </Manifest>
     <PostBuildEvent>
       <Command>call "$(SolutionDir)..\extras\scripts\JPEGView.vcxproj-postbuild-event.bat" "$(PlatformArchitecture)" "$(ProjectName)" "$(ProjectDir)" "$(OutDirFullPath)"</Command>
@@ -295,6 +298,7 @@
     </Link>
     <Manifest>
       <EnableDPIAwareness>true</EnableDPIAwareness>
+      <AdditionalManifestFiles>LongPathAware.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
     </Manifest>
     <PostBuildEvent>
       <Command>call "$(SolutionDir)..\extras\scripts\JPEGView.vcxproj-postbuild-event.bat" "$(PlatformArchitecture)" "$(ProjectName)" "$(ProjectDir)" "$(OutDirFullPath)"</Command>
