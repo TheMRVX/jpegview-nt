@@ -119,6 +119,7 @@ JPEGView links `mimalloc` statically to reduce allocator overhead and multi-thre
 
 1. Clone `https://github.com/microsoft/mimalloc.git`.
 2. Configure an `x64-Release` Ninja build with:
+
    ```json
    {
      "name": "x64-Release",
