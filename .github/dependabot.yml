@@ -1,0 +1,18 @@
+version: 2
+updates:
+  # Keep GitHub Actions workflows and composite actions up to date.
+  # Note: gitsubmodule updates are intentionally omitted because third-party
+  # C/C++ libraries under extras/third_party/ are shipped as prebuilt Windows
+  # DLLs (rebuilt via extras/scripts/build-*.bat) and several submodules
+  # (libpng-apng, zlib, libjxl/brotli) have pinned build constraints.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "ci"
