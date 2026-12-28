@@ -1,10 +1,59 @@
 name: Build x64 (Release)
 
-on: [push, pull_request]
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+    branches: ["master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  call-workflow-build:
-    uses: ./.github/workflows/workflow-build-wtl-submodule.yml
-    with:
-      platform-arch: x64
-      build-config: Release
+  build:
+    name: Build Release|x64
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Initialize WTL submodule
+        uses: ./.github/actions/wtl-submodule
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Build JPEGView (Release|x64)
+        shell: cmd
+        env:
+          MSBUILD_TARGET: "JPEGView:Rebuild;WICLoader:Rebuild"
+        run: build.bat src\JPEGView.sln Release x64
+
+      - name: Verify build outputs
+        shell: pwsh
+        run: |
+          $outDir = "src\JPEGView\bin\x64\Release"
+          foreach ($f in @("JPEGView.exe", "WICLoader.dll", "JPEGView.ini", "JPEGView.ini.tpl")) {
+            if (-not (Test-Path "$outDir\$f")) {
+              Write-Error "Missing expected build output: $outDir\$f"
+              exit 1
+            }
+          }
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: JPEGView-nt-Release-x64-${{ github.sha }}
+          retention-days: 7
+          path: |
+            src/JPEGView/bin/x64/Release/*.exe
+            src/JPEGView/bin/x64/Release/*.dll
+            src/JPEGView/bin/x64/Release/*.ini
+            src/JPEGView/bin/x64/Release/*.ini.tpl
+            src/JPEGView/bin/x64/Release/KeyMap.txt.default
+            src/JPEGView/bin/x64/Release/NavPanel.png
+            src/JPEGView/bin/x64/Release/symbols.km
+            src/JPEGView/bin/x64/Release/language/**
+            src/JPEGView/bin/x64/Release/doc/**
+            LICENSE
