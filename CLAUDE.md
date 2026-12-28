@@ -227,4 +227,4 @@ All layers work on top of `mimalloc` to minimize allocation and locking overhead
 
 - Prebuilt DLLs live under `src/JPEGView/lib*`; sources are tracked as git submodules under `extras/third_party/`.
 - Rebuild scripts live in `extras/scripts/build-*.bat`.
-- Config files: `src/JPEGView/Config/JPEGView.ini` (global, English comments), `src/JPEGView/Config/JPEGView.ini.tpl` (user template, English comments), `src/JPEGView/Config/doc/JPEGView.ja.ini` (Japanese-commented reference), `KeyMap.txt.default`, and 28 UI translations in `src/JPEGView/Config/language/strings_*.txt`.
+- Config files: `src/JPEGView/Config/JPEGView.ini` (global, English comments), `src/JPEGView/Config/JPEGView.ini.tpl` (user template, English comments), `src/JPEGView/Config/doc/JPEGView.ja.ini` (Japanese-commented reference), `KeyMap.txt.default`, and 29 UI translations in `src/JPEGView/Config/language/strings_*.txt` (incl. Dutch `strings_nl.txt`).

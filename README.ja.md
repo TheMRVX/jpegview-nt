@@ -11,21 +11,21 @@ JPEGView-nt は、Windows 向けの軽量で高速な画像ビューアです。
 
 ## 機能
 
-- 対応形式：JPEG、PNG、WebP、HEIC/HEIF、AVIF、JPEG XL、SVG、カメラ RAW など 19 形式を内蔵対応
+- 対応形式：JPEG、PNG、WebP、HEIC/HEIF/HIF、AVIF、JPEG XL、SVG、ICO/WMF/EMF、カメラ RAW など 23 拡張子を内蔵対応
 - 高速表示：SIMD 演算、マルチスレッド処理、先読みキャッシュの組み合わせによる表示の高速化
 - 画像調整：シャープネス、色調、コントラスト、回転、遠近補正を表示したまま適用
 - スライドショー：フォルダ内の画像を連続再生
 - ポータブル動作：インストール不要で、展開したフォルダのまま実行可能
-- 多言語 UI：28 言語に対応し、Windows のロケールを自動判定
+- 多言語 UI：29 言語に対応し、Windows のロケールを自動判定
 
 ### 対応画像形式
 
 | 区分 | 形式 |
 | --- | --- |
 | 一般 | JPEG（jpg, jpeg, jfif）、PNG（APNG を含む）、GIF、BMP、TIFF |
-| 新しい形式 | WebP、JPEG XL、HEIF/HEIC、AVIF、QOI |
+| 新しい形式 | WebP、JPEG XL、HEIF/HEIC/HIF、AVIF、QOI |
 | ベクタ | SVG、SVGZ |
-| その他 | TGA、PSD/PSB |
+| その他 | TGA、PSD/PSB、ICO、WMF、EMF |
 | カメラ RAW | DNG、CR2/CR3、NEF、ARW、ORF、RW2、RAF ほか |
 | WIC 経由 | WDP、HDP、JXR |
 
