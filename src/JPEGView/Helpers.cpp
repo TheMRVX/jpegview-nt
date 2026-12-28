@@ -7,6 +7,7 @@
 #include "FileList.h"
 #include "SettingsProvider.h"
 #include <math.h>
+#include <vector>
 
 namespace Helpers {
 
@@ -806,15 +807,38 @@ EImageFormat GetImageFormat(LPCTSTR sFileName) {
 	return IF_Unknown;
 }
 
-// Returns the short form of the path (including the file name)
-CString GetShortFilePath(LPCTSTR sPath) {
-	TCHAR shortPath[MAX_PATH];
-	if (::GetShortPathName(sPath, (LPTSTR)(&shortPath), MAX_PATH) != 0) {
-		return CString(shortPath);
-	} else {
-		int nError = ::GetLastError();
+// Returns the full path without a MAX_PATH buffer limit
+CString GetFullPathNameLong(LPCTSTR sPath) {
+	if (sPath == NULL || sPath[0] == 0) {
+		return CString(_T(""));
+	}
+	DWORD nRequired = ::GetFullPathName(sPath, 0, NULL, NULL);
+	if (nRequired == 0) {
 		return CString(sPath);
 	}
+	std::vector<TCHAR> buffer((size_t)nRequired + 1, 0);
+	DWORD nWritten = ::GetFullPathName(sPath, (DWORD)buffer.size(), buffer.data(), NULL);
+	if (nWritten == 0 || nWritten >= buffer.size()) {
+		return CString(sPath);
+	}
+	return CString(buffer.data(), (int)nWritten);
+}
+
+// Returns the short form of the path (including the file name)
+CString GetShortFilePath(LPCTSTR sPath) {
+	if (sPath == NULL || sPath[0] == 0) {
+		return CString(_T(""));
+	}
+	DWORD nRequired = ::GetShortPathName(sPath, NULL, 0);
+	if (nRequired == 0) {
+		return CString(sPath);
+	}
+	std::vector<TCHAR> buffer((size_t)nRequired + 1, 0);
+	DWORD nWritten = ::GetShortPathName(sPath, buffer.data(), (DWORD)buffer.size());
+	if (nWritten == 0 || nWritten >= buffer.size()) {
+		return CString(sPath);
+	}
+	return CString(buffer.data(), (int)nWritten);
 }
 
 // Returns the short form of the path but the file name remains untouched

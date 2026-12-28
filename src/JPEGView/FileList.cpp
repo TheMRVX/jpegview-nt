@@ -4,6 +4,7 @@
 #include "Helpers.h"
 #include "DirectoryWatcher.h"
 #include "Shlwapi.h"
+#include <vector>
 
 ///////////////////////////////////////////////////////////////////////////////////
 // Helpers
@@ -15,7 +16,7 @@ bool CFileDesc::sm_bSortAscending = true;
 Helpers::ENavigationMode CFileList::sm_eMode = Helpers::NM_LoopDirectory;
 
 // Helper to add the current file of filefind object to the list
-static void AddToFileList(std::list<CFileDesc> & fileList, CFindFile & fileFind, LPCTSTR expectedExtension) {
+static void AddToFileList(std::list<CFileDesc> & fileList, Helpers::CLongFindFile & fileFind, LPCTSTR expectedExtension) {
 	if (!fileFind.IsDirectory()) {
 		if (expectedExtension != NULL) {
 			// compare if the extension is the expected extension
@@ -223,7 +224,7 @@ CFileList::CFileList(const CString & sInitialFile, CDirectoryWatcher & directory
 			m_iterStart = bWrapAroundFolder ? m_iter : m_fileList.begin();
 		} else {
 			// neither image file nor directory nor list of file names - try to read anyway but normally will fail
-			CFindFile fileFind;
+			Helpers::CLongFindFile fileFind;
 			if (fileFind.FindFile(sInitialFile)) {
 				AddToFileList(m_fileList, fileFind, NULL);
 			}
@@ -315,15 +316,16 @@ bool CFileList::DriveHasRecycleBin(LPCTSTR filePath) {
 
 bool CFileList::DeleteFile(LPCTSTR fileNameWithPath) const {
 	if (fileNameWithPath != NULL) {
-		// append a double null character
-		TCHAR fileName[MAX_PATH + 1];
-		_tcscpy(fileName, fileNameWithPath);
-		fileName[_tcslen(fileName) + 1] = 0;
+		// Buffer-length invariant: SHFILEOPSTRUCT::pFrom requires a double-null-terminated string;
+		// allocate nLen + 2 zero-initialized TCHARs so long paths cannot overflow the stack.
+		size_t nLen = _tcslen(fileNameWithPath);
+		std::vector<TCHAR> fileName(nLen + 2, 0);
+		memcpy(fileName.data(), fileNameWithPath, nLen * sizeof(TCHAR));
 
 		SHFILEOPSTRUCT fileOp{ 0 };
 		fileOp.hwnd = NULL;
 		fileOp.wFunc = FO_DELETE;
-		fileOp.pFrom = fileName;
+		fileOp.pFrom = fileName.data();
 		fileOp.pTo = NULL;
 		fileOp.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION;
 		fileOp.hNameMappings = NULL;
@@ -661,7 +663,7 @@ CFileList* CFileList::WrapToNextImage() {
 		CString sNextDirRoot = m_sDirectory.Left(nPos);
 		CString sThisDirTitle = m_sDirectory.Right(m_sDirectory.GetLength() - nPos - 1);
 		// collect all sibling folders
-		CFindFile fileFind;
+		Helpers::CLongFindFile fileFind;
 		std::list<CString> dirList;
 		if (fileFind.FindFile(sNextDirRoot + "\\*")) {
 			if (fileFind.IsDirectory() && !fileFind.IsDots()) {
@@ -710,7 +712,7 @@ CFileList* CFileList::FindFileRecursively (const CString& sDirectory, const CStr
 		}
 	}
 	// create a list of all child directories
-	CFindFile fileFind;
+	Helpers::CLongFindFile fileFind;
 	std::list<CString> dirList;
 	if (fileFind.FindFile(sDirectory + "\\*")) {
 		if (fileFind.IsDirectory() && !fileFind.IsDots()) {
@@ -815,7 +817,7 @@ CFileList* CFileList::TryCreateFileList(const CString& directory, int nNewLevel)
 void CFileList::FindFiles() {
 	m_fileList.clear();
 	if (!m_sDirectory.IsEmpty()) {
-		CFindFile fileFind;
+		Helpers::CLongFindFile fileFind;
 		LPCTSTR* allFileEndings = GetSupportedFileEndingList();
 		for (int i = 0; i < nNumEndings; i++) {
 			if (fileFind.FindFile(m_sDirectory + _T("\\*.") + allFileEndings[i])) {
@@ -1003,7 +1005,7 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 				pEnd++;
 			}
 			*pEnd = 0;
-			CFindFile fileFind;
+			Helpers::CLongFindFile fileFind;
 			CString sPath = bRelativePath ? (m_sDirectory + _T('\\') + pStart) : pStart;
 			if (fileFind.FindFile(sPath)) {
 				AddToFileList(m_fileList, fileFind, NULL);

@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "DirectoryWatcher.h"
 #include "MessageDef.h"
+#include "Helpers.h"
 #include <process.h>
 
 /////////////////////////////////////////////////////////////////////////////////////////////
@@ -76,8 +77,7 @@ void CDirectoryWatcher::SetCurrentFile(LPCTSTR fileName)
 
 void CDirectoryWatcher::SetCurrentDirectory(LPCTSTR directoryName)
 {
-	TCHAR fullName[MAX_PATH]{ 0 };
-	GetFullPathName(directoryName, MAX_PATH, (LPTSTR)fullName, NULL);
+	CString fullName = Helpers::GetFullPathNameLong(directoryName);
 
 	::EnterCriticalSection(&m_lock);
 

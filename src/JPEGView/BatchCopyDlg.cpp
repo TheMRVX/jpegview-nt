@@ -37,10 +37,8 @@ static CString MakeAbsolutePath(LPCTSTR strFileName, LPCTSTR strDirectory) {
 	CString strFullName = CString(strDirectory) + _T('\\') + strFileName;
 	int nIndexFileTitle = strFullName.ReverseFind(_T('\\'));
 	CString strRelDirectory(strFullName, nIndexFileTitle);
-	LPTSTR notUsed;
-	TCHAR buffFullPathName[MAX_PATH];
-	::GetFullPathName(strRelDirectory, MAX_PATH, buffFullPathName, &notUsed);
-	return CString(buffFullPathName) + _T('\\') + ((LPCTSTR)strFullName + nIndexFileTitle + 1);
+	CString strFullPathName = Helpers::GetFullPathNameLong(strRelDirectory);
+	return strFullPathName + _T('\\') + ((LPCTSTR)strFullName + nIndexFileTitle + 1);
 }
 
 // Finds the first number string in the given string, including leading zeros
@@ -346,11 +344,9 @@ bool CBatchCopyDlg::IsCopyNeeded(LPCTSTR strName, LPCTSTR strDirectory) {
 		// no path given, file is in same directory thus rename
 		return false;
 	}
-	LPTSTR notUsed;
-	TCHAR buffFullPathName[MAX_PATH];
-	::GetFullPathName(strDirectory, MAX_PATH, buffFullPathName, &notUsed);
+	CString strFullPathName = Helpers::GetFullPathNameLong(strDirectory);
 	int nPathLen = (int)(_tcsrchr(strNewName, _T('\\')) - strNewName);
-	return _tcsnicmp(strNewName, buffFullPathName, nPathLen) != 0;
+	return _tcsnicmp(strNewName, strFullPathName, nPathLen) != 0;
 }
 
 CString CBatchCopyDlg::ReplacePlaceholders(LPCTSTR strPattern, int nIndex, const CFileDesc & fileDesc, bool bReplaceMyPictures) {
