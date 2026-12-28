@@ -1,0 +1,107 @@
+---
+title: "JPEGView-nt — Technical Specification"
+status: approved
+owner: "TheMRVX"
+last_updated: 2026-12-28
+related_specs:
+  - docs/specs/PRODUCT-SPEC.md
+---
+
+# JPEGView-nt — Technical Specification
+
+## 1. Overview and Context
+
+This specification translates [Product Specification](PRODUCT-SPEC.md) into the concrete Windows C++17 engineering design of `TheMRVX/jpegview-nt`.
+
+- **Lineage:** `TheMRVX/jpegview-nt` → forked from `aviscaerulea/jpegview-nt` → forked from `sylikc/jpegview` (`v1.3.46.0` / `master`, commit `efd55a1`).
+- **Toolchain:** Visual Studio 2022 (`v143` toolset pinned in `.vcxproj`) or VS 2026 (`/p:PlatformToolset=v145`), C++17, `/MT` static CRT for `JPEGView.exe`, `/MD` dynamic CRT for prebuilt codec DLLs, `/arch:AVX2` in `Release|x64`.
+- **CI/CD:** GitHub Actions on `windows-2022` (`Build x64 (Release)`, `Release`, `CodeQL c-cpp`) and `ubuntu-latest` (`CodeQL python/actions`, `Gitleaks`, `Docs CI`).
+
+## 2. Goals and Non-Goals
+
+- **Technical Goals:** Maintain zero-regression `Release|x64` compilation via `src/JPEGView.sln`, deterministic third-party library security pins, thread-safe asynchronous decoding, and clean separation between living docs and ephemeral task plans.
+- **Technical Non-Goals:** Maintaining legacy VS 2017/Win32 project builds, rewriting the WTL UI framework, or introducing automated submodule bumps via Dependabot for prebuilt Windows DLLs.
+
+## 3. Architecture and C4 Diagrams
+
+See [System Architecture](../architecture/SYSTEM-ARCHITECTURE.md) for Mermaid `C4Context`, `C4Container`, and image-loading pipeline diagrams.
+
+### Format Wrappers and Fallback Chains
+
+| Wrapper | Library | Formats | Delay-Load |
+| --- | --- | --- | --- |
+| `TJPEGWrapper` | `libjpeg-turbo` | JPEG (`jpg`, `jpeg`, `jfif`) | No (static) |
+| `PNGWrapper` | `libpng-apng` | PNG, APNG | No (static) |
+| `WEBPWrapper` | `libwebp` | WebP | No (static) |
+| `JXLWrapper` | `libjxl` + `brotli` | JPEG XL | Yes |
+| `HEIFWrapper` | `libheif` + `libde265` | HEIF/HEIC | Yes |
+| `AVIFWrapper` | `libavif` + `dav1d` | AVIF | Yes |
+| `RAWWrapper` | `LibRaw` | Camera RAW | Yes |
+| `SvgReader` (`SVGWrapper`) | `lunasvg` + `zlib` | SVG, SVGZ | No (static) |
+| `PsdReader` | Built-in | PSD, PSB | No |
+| `ReaderBMP` / `ReaderTGA` | Built-in | BMP, TGA | No |
+
+Fallback order on decode failure:
+
+- **HEIF:** `libheif` → WIC (`ProcessReadWICRequest`)
+- **AVIF:** `libavif` → `libheif` → WIC
+- **JPEG:** TurboJPEG → GDI+
+- **BMP:** `CReaderBMP` → GDI+
+- **Others:** GDI+
+
+### Bundled Third-Party Library Versions
+
+| Library | Upstream (`sylikc`) | Bundled Binary | Notes |
+| --- | --- | --- | --- |
+| `libjpeg-turbo` | 2.1.91 | **3.2.0** | Major upgrade, TurboJPEG leak fix |
+| `libpng-apng` | 1.6.40 | **1.6.40** | Pinned; APNG playback regresses with 1.6.54/1.6.58 patches |
+| `zlib` | 1.3 | **1.3** | Pinned with `libpng-apng`; 1.3.2 breaks `Z_SOLO` VS build |
+| `libwebp` | 1.3.2 | **1.6.0** | AVX2/SSE2 optimizations; static lib rebuilt |
+| `libjxl` | 0.9-snapshot | **0.12.0** | 4 CVE fixes, decode perf improvements |
+| `brotli` (in `libjxl`) | 1.0.9 | **1.2.1** | Fixes CVE-2026-111497 (must check out manually before rebuilding `libjxl`) |
+| `libheif` | 1.19.8 | **1.23.7** | Multiple CVE/advisory fixes, faster `unci` loading |
+| `libde265` | 1.0.16 | **1.1.3** | 8 CVE fixes, ~8% faster x86 decode, SPS/heap fixes |
+| `libavif` | 1.3.0 | **1.4.2** | Robustness fixes, 16-bit AVIF support |
+| `dav1d` | 1.5.1 | **1.5.4** | Multithreaded scheduling improvements |
+| `LibRaw` | 0.21.1 | **0.22.3** | DNG 1.7, 6 TALOS fixes, CVE-2026-88387 hardening |
+| `lcms2` | 2.15 | **2.19.1** | Security fixes, CMake build support |
+| `lunasvg` | — | **Static** | SVG rendering (`plutovg` + `zlib`) |
+| `mimalloc` | — | **Static** | `src/JPEGView/mimalloc/lib64/mimalloc.lib` (`/MT`, `MI_OVERRIDE=ON`, `/INCLUDE:mi_version`) |
+
+## 4. Data Model and Interface Contracts
+
+- **Configuration Contract:** `src/JPEGView/Config/JPEGView.ini` (global defaults, English comments) and `src/JPEGView/Config/JPEGView.ini.tpl` (user template, omits `StoreToEXEPath`). A Japanese-commented reference copy is kept in `src/JPEGView/Config/doc/JPEGView.ja.ini`. Every key/value edit must preserve parity unless intentionally changed by spec.
+- **Localization Contract:** `src/JPEGView/Config/language/strings_*.txt` (UTF-8 tab-separated `key\tvalue`, loaded by `CNLS`).
+- **WICLoader ABI:** Delay-loaded DLL (`src/WICLoader/WICLoader.cpp`) exporting `WICPresent()` and `LoadImageWithWIC(...)` using caller-supplied allocator/deallocator callbacks to decouple CRT heaps.
+- **Key Defaults (Fork Policy):** `StoreToEXEPath=true`, `SkipFileOpenDialogOnStartup=true`, `NavigateWithMouseWheel=true`, `IniEditor=system`, `ShowFullScreen=false`, `DefaultWindowRect=auto`, `FileDisplayOrder=FileName`, `AutoZoomModeFullscreen=FitNoZoom`, `WrapAroundFolder=false`, `ReadAheadBuffers=5`, `CPUCoresUsed=0`.
+
+## 5. Capacity and Performance
+
+JPEGView-nt combines 6 optimization layers on top of `mimalloc`:
+
+1. **SIMD (`BasicProcessing.cpp`, `ApplyFilterAVX.cpp`):** SSE2 (8 px) / AVX2 (16 px) convolution filters, 14-bit fixed-point math, 32×32 block rotation, combined Y-direction filtering (`SampleDown_HQ_SIMD`).
+2. **Multithreading (`ProcessingThreadPool.cpp`, `AVIFWrapper.cpp`, `HEIFWrapper.cpp`):** Horizontal strip splitting aligned to 16 px (AVX2) / 8 px (SSE), logical cores via `GetLogicalProcessorInformation` up to 64 (`CPUCoresUsed`), single-threaded below 100k px or height ≤ 12, parallel alpha blending (`AlphaBlendBackgroundParallel`, up to 8 threads).
+3. **Bidirectional Read-Ahead (`JPEGProvider.cpp`):** `ReadAheadBuffers` (2–8, default 5) split 75% forward / 25% backward (`TOGGLE` disables bidirectional prefetch and drops cache for fast A/B switching).
+4. **Async Decoding (`ImageLoadThread.cpp`):** Magic-byte format detection with `WM_IMAGE_LOAD_COMPLETED` notifications.
+5. **LRU Cache (`JPEGProvider.cpp`):** Timestamp eviction reserving one slot for read-ahead plus `FreeAllPossibleMemory()` retry on OOM.
+6. **On-Demand `GetDIB()` (`JPEGImage.cpp`):** Two-level cache (`m_pDIBPixels`, `m_pDIBPixelsLUTProcessed`) prioritizing cache hit → incremental pan (`ResampleWithPan`) → LUT-only reapply → full SIMD resample.
+
+Pixel and file-size ceilings (`src/JPEGView/MaxImageDef.h`): `MAX_IMAGE_PIXELS = 1024 * 1024 * 500` on x64 (prevents 32-bit `stride * height` wraparound), `MAX_IMAGE_DIMENSION = 65535`, `MAX_SVG_FILE_SIZE = 50 MB` (x64) / `20 MB` (x86).
+
+## 6. Cross-Cutting Concerns
+
+- **Security:** SVG `<image>` tags are rewritten to `<_mage` prior to parsing to prevent UNC/SMB NTLM leaks and bundled `stb_image` exploits; `dcraw` fallback is disabled on x64; EXIF thumbnail bounds are validated; PNG `longjmp` and `JXLWrapper` `new[]`/`delete[]` UB bugs are fixed; `brotli` is pinned at `v1.2.1`.
+- **Static Analysis & Supply Chain:** CodeQL Advanced Setup builds `c-cpp` manually on `windows-2022` and scans `python` and `actions` on `ubuntu-latest`; `gitleaks` scans secrets; Dependabot updates `github-actions` weekly.
+- **Reliability:** `ParameterDB` uses read-shared locking to prevent sharing violations on concurrent launches; `ProcessingThreadPool` guards against division-by-zero and exception hangs.
+
+## 7. Alternatives Considered
+
+- **English primary vs Japanese primary docs:** Recorded in [ADR-0001](../decisions/0001-english-primary-japanese-secondary-language-policy.md).
+- **Retaining 500M px cap & pinned codec binaries vs raising limits / auto-bumping submodules:** Recorded in [ADR-0002](../decisions/0002-x64-avx2-500m-pixel-cap-and-bundled-library-constraints.md).
+- **CodeQL Advanced Setup (`windows-2022`) vs GitHub Default Setup (Linux):** Recorded in [ADR-0003](../decisions/0003-windows-codeql-advanced-setup-and-ci-modernization.md).
+
+## 8. Migration, Rollout, and Rollback
+
+- **Rebuilding `libjxl`:** Always check out `brotli v1.2.1` inside `extras/third_party/libjxl/third_party/brotli` before invoking `extras/scripts/build-libjxl.bat`; commit only rebuilt DLLs.
+- **Rebuilding `mimalloc`:** Build static `/MT` Ninja `x64-Release` with `-DMI_OVERRIDE=ON -DMI_BUILD_SHARED=OFF -DMI_BUILD_TESTS=OFF -DMI_BUILD_OBJECT=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` and copy to `src/JPEGView/mimalloc/lib64/mimalloc.lib`.
+- **Releases:** Managed via `release.ps1` (`-Version`, `-Remote origin`, `-Repo TheMRVX/jpegview-nt`) and `.github/workflows/release.yml` on tag publication. Rollback uses standard `git revert` via pull request on protected `master`.

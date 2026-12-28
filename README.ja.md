@@ -1,9 +1,10 @@
 # JPEGView-nt
+
 [![English](https://img.shields.io/badge/lang-English-blue)](README.md)
 [![日本語](https://img.shields.io/badge/lang-日本語-red)](README.ja.md)
 [![Release](https://img.shields.io/github/v/release/TheMRVX/jpegview-nt)](https://github.com/TheMRVX/jpegview-nt/releases/latest)
 [![License](https://img.shields.io/github/license/TheMRVX/jpegview-nt)](LICENSE)
-[![Build](https://github.com/TheMRVX/jpegview-nt/actions/workflows/release.yml/badge.svg)](https://github.com/TheMRVX/jpegview-nt/actions/workflows/release.yml)
+[![Build](https://github.com/TheMRVX/jpegview-nt/actions/workflows/build-release-x64.yml/badge.svg)](https://github.com/TheMRVX/jpegview-nt/actions/workflows/build-release-x64.yml)
 
 JPEGView-nt は、Windows 向けの軽量で高速な画像ビューアです。本リポジトリ（`TheMRVX/jpegview-nt`）は、[sylikc/jpegview](https://github.com/sylikc/jpegview) の `v1.3.46.0` / `master` から 120 コミット先行している [aviscaerulea/jpegview-nt](https://github.com/aviscaerulea/jpegview-nt) のフォークです。対応形式と表示速度を強化し、HEIC/HEIF と SVG の表示に対応しています。AVX2 命令とマルチスレッド処理によって大きな画像でも待たずに閲覧できます。
 
@@ -105,6 +106,17 @@ scoop install jpegview-nt
 - 実行ファイルにコード署名がないため、初回起動時に SmartScreen の警告が出る
 - SVG に埋め込んだ写真などの画像は、安全のため表示しない
 - 同梱ドキュメント（`doc` フォルダ）はフォーク元のもので、本フォークの変更点は反映していない
+
+## ドキュメントとガバナンス
+
+本リポジトリは Spec-Driven Development（SDD）および Docs-as-Code 構成を採用しています。
+
+- [AGENTS.md](AGENTS.md) — ガバナンス、ビルドコマンド、運用境界
+- [docs/specs/PRODUCT-SPEC.md](docs/specs/PRODUCT-SPEC.md) — プロダクト仕様・Non-Goals・受け入れ基準
+- [docs/specs/TECHNICAL-SPEC.md](docs/specs/TECHNICAL-SPEC.md) — 技術仕様・同梱ライブラリ一覧・性能設計
+- [docs/architecture/SYSTEM-ARCHITECTURE.md](docs/architecture/SYSTEM-ARCHITECTURE.md) — Mermaid C4 図と読み込みパイプライン
+- [docs/decisions/](docs/decisions/) — MADR v4.0.0 アーキテクチャ決定記録（ADR）
+- [docs/plans/PLAN.md](docs/plans/PLAN.md) — 現在のタスク実行計画
 
 ## ライセンス
 

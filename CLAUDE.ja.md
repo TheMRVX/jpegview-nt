@@ -1,4 +1,4 @@
-> **Language Notice**: English is the primary developer guide — see [CLAUDE.md](CLAUDE.md).
+> **Language Notice**: Primary governance is [AGENTS.md](AGENTS.md) and technical details live in [docs/specs/TECHNICAL-SPEC.md](docs/specs/TECHNICAL-SPEC.md) (see also [CLAUDE.md](CLAUDE.md)).
 > This Japanese copy is preserved as a secondary (#2) reference.
 > Fork lineage: `TheMRVX/jpegview-nt` -> `aviscaerulea/jpegview-nt` -> `sylikc/jpegview` (`v1.3.46.0` / `master`).
 
@@ -96,6 +96,7 @@ Do not commit the resulting dirty `libjxl` submodule pointer; only commit the re
 **Always build via the solution file (`src/JPEGView.sln`)**. Building `src/JPEGView/JPEGView.vcxproj` directly leaves `$(SolutionDir)` unset and breaks the post-build event.
 
 Example build command (omit `/p:PlatformToolset=v145` when `v143` is installed):
+
 ```pwsh
 pwsh -Command "Enable-VSDev; msbuild src/JPEGView.sln /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v145 /t:Rebuild /m:8 /v:minimal /nologo"
 ```
@@ -118,6 +119,7 @@ JPEGView links `mimalloc` statically to reduce allocator overhead and multi-thre
 
 1. Clone `https://github.com/microsoft/mimalloc.git`.
 2. Configure an `x64-Release` Ninja build with:
+
    ```json
    {
      "name": "x64-Release",
@@ -131,6 +133,7 @@ JPEGView links `mimalloc` statically to reduce allocator overhead and multi-thre
      "ctestCommandArgs": ""
    }
    ```
+
    - `MI_OVERRIDE=ON`: overrides `malloc`/`free`/`new`/`delete`
    - `MI_BUILD_SHARED=OFF`: static library
    - `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`: matches `/MT`
@@ -153,7 +156,7 @@ JPEGView links `mimalloc` statically to reduce allocator overhead and multi-thre
 
 ### Image Loading Pipeline
 
-```
+```text
 User opens file
   -> FileList (directory enumeration)
   -> JPEGProvider (cache management + read-ahead)
