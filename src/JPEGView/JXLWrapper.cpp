@@ -125,10 +125,13 @@ bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector
 				JxlDecoderImageOutBufferSize(cache.decoder.get(), &format, &buffer_size)) {
 				return false;
 			}
-			if (buffer_size != cache.info.xsize * cache.info.ysize * 4) {
+			// Bounds invariant: JXL_DEC_BASIC_INFO enforces xsize/ysize <= MAX_IMAGE_DIMENSION
+			// and xsize * ysize <= MAX_IMAGE_PIXELS (500M px on x64); widen to size_t before multiplying.
+			size_t expected_size = (size_t)cache.info.xsize * (size_t)cache.info.ysize * 4;
+			if (buffer_size != expected_size) {
 				return false;
 			}
-			pixels->resize(cache.info.xsize * cache.info.ysize * 4);
+			pixels->resize(expected_size);
 			void* pixels_buffer = (void*)pixels->data();
 			size_t pixels_buffer_size = pixels->size() * sizeof(uint8_t);
 			if (JXL_DEC_SUCCESS != JxlDecoderSetImageOutBuffer(cache.decoder.get(), &format,

@@ -3,6 +3,7 @@
 #include "ImageProcessingTypes.h"
 #include "Helpers.h"
 #include <cstdio>
+#include <new>
 #include <windows.h>
 
 static void EXIFTrace(const char* fmt, ...) {
@@ -92,40 +93,53 @@ static void ReadStringTag(CString & strOut, uint8* ptr, uint8* pTIFFHeader, bool
 	}
 }
 
-static void ReadUserCommentTag(CString & strOut, uint8* ptr, uint8* pTIFFHeader, bool bLittleEndian) {
+static void ReadUserCommentTag(CString & strOut, uint8* ptr, uint8* pTIFFHeader, const uint8* pApp1End, bool bLittleEndian) {
 	try {
 		if (ptr != NULL && ReadUShort(ptr + 2, bLittleEndian) == 7) {
-			int nSize = ReadUInt(ptr + 4, bLittleEndian);
+			uint32 nSize = ReadUInt(ptr + 4, bLittleEndian);
 			if (nSize > 10 && nSize <= 4096) {
-				LPCSTR sCodeDesc = (LPCSTR)(pTIFFHeader + ReadUInt(ptr + 8, bLittleEndian));
-				if (strcmp(sCodeDesc, "ASCII") == 0) {
-					strOut = CString((LPCSTR)(sCodeDesc + 8), nSize - 8);
-				} else if (strcmp(sCodeDesc, "UNICODE") == 0) {
+				uint32 nOffset = ReadUInt(ptr + 8, bLittleEndian);
+				// Pointer-bounds invariant: verify [pTIFFHeader + nOffset, +nSize) lies within [pTIFFHeader, pApp1End)
+				// before adding nOffset so untrusted EXIF offsets cannot wrap or read out of bounds.
+				if (pApp1End <= pTIFFHeader ||
+					(size_t)nOffset > (size_t)(pApp1End - pTIFFHeader) ||
+					(size_t)nSize > (size_t)(pApp1End - pTIFFHeader) - (size_t)nOffset) {
+					strOut.Empty();
+					return;
+				}
+				const uint8* pComment = pTIFFHeader + nOffset;
+				if (memcmp(pComment, "ASCII\0", 6) == 0) {
+					strOut = CString((LPCSTR)(pComment + 8), (int)(nSize - 8));
+				} else if (memcmp(pComment, "UNICODE\0", 8) == 0) {
 					bool bLE = bLittleEndian;
-					nSize -= 8;
-					sCodeDesc += 8;
-					if (sCodeDesc[0] == 0xFF && sCodeDesc[1] == 0xFE) {
+					const uint8* pData = pComment + 8;
+					uint32 nDataBytes = nSize - 8;
+					if (nDataBytes >= 2 && pData[0] == 0xFF && pData[1] == 0xFE) {
 						bLE = true;
-						nSize -= 2; sCodeDesc += 2;
-					} else if (sCodeDesc[0] == 0xFE && sCodeDesc[1] == 0xFF) {
+						nDataBytes -= 2;
+						pData += 2;
+					} else if (nDataBytes >= 2 && pData[0] == 0xFE && pData[1] == 0xFF) {
 						bLE = false;
-						nSize -= 2; sCodeDesc += 2;
+						nDataBytes -= 2;
+						pData += 2;
 					}
-					if (bLE) {
-						strOut = CString((LPCWSTR)sCodeDesc, nSize / 2);
-					} else {
-						// swap 16 bit characters to little endian
-						char* pString = new char[nSize];
-						char* pSwap = pString;
-						memcpy(pString, sCodeDesc, nSize);
-						for (int i = 0; i < nSize / 2; i++) {
-							char t = *pSwap;
-							*pSwap = pSwap[1];
-							pSwap[1] = t;
-							pSwap += 2;
+					int nWideChars = (int)(nDataBytes / 2);
+					if (nWideChars > 0) {
+						// Ownership & alignment invariant: decode UTF-16 byte pairs explicitly into an
+						// aligned wchar_t[] buffer (freed with delete[] below) instead of casting char* to LPCWSTR.
+						wchar_t* pWide = new(std::nothrow) wchar_t[nWideChars];
+						if (pWide != NULL) {
+							for (int i = 0; i < nWideChars; i++) {
+								uint16 ch = bLE
+									? (uint16)((uint16)pData[i * 2] | ((uint16)pData[i * 2 + 1] << 8))
+									: (uint16)(((uint16)pData[i * 2] << 8) | (uint16)pData[i * 2 + 1]);
+								pWide[i] = (wchar_t)ch;
+							}
+							strOut = CString(pWide, nWideChars);
+							delete[] pWide;
 						}
-						strOut = CString((LPCWSTR)pString, nSize / 2);
-						delete[] pString;
+					} else {
+						strOut.Empty();
 					}
 				}
 			} // else comment is corrupt or too big
@@ -410,7 +424,7 @@ CEXIFReader::CEXIFReader(void* pApp1Block, EImageFormat eImageFormat)
 		ReadLongTag(pTagISOSpeed2, bLittleEndian);
 
 	uint8* pTagUserComment = FindTag(pEXIFIFD, pLastEXIF, 0x9286, bLittleEndian);
-	ReadUserCommentTag(m_sUserComment, pTagUserComment, pTIFFHeader, bLittleEndian);
+	ReadUserCommentTag(m_sUserComment, pTagUserComment, pTIFFHeader, m_pApp1 + nApp1Size, bLittleEndian);
 	// Samsung Galaxy puts this useless comment into each JPEG, just ignore
 	if (m_sUserComment == "User comments") {	
 		m_sUserComment = "";

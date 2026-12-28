@@ -1243,11 +1243,13 @@ void* CJPEGImage::ApplyCorrectionLUTandLDC(const CImageProcessingParams & imageP
 	} else if (!bUseDimming) {
 		// no LUTs, no LDC, no dimming --> return original pixels
 		return pSourceDIB;
-	} else {
+	} else if (dibSize.cx > 0 && dibSize.cy > 0) {
 		// no LUTs, no LDC but dimming --> make copy of original pixels
-		pCachedTargetDIB = new(std::nothrow) uint32[dibSize.cx*dibSize.cy];
+		// Widen 32-bit LONG dimensions to size_t before multiplying to avoid 32-bit overflow.
+		size_t nPixels = (size_t)dibSize.cx * (size_t)dibSize.cy;
+		pCachedTargetDIB = new(std::nothrow) uint32[nPixels];
 		if (pCachedTargetDIB != NULL) {
-			memcpy(pCachedTargetDIB, pSourceDIB, dibSize.cx*dibSize.cy*4);
+			memcpy(pCachedTargetDIB, pSourceDIB, nPixels * sizeof(uint32));
 		}
 	}
 

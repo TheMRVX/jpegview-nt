@@ -11,7 +11,9 @@
 #include "ReaderBMP.h"
 #include "ReaderTGA.h"
 #include "BasicProcessing.h"
+#ifdef WINXP
 #include "dcraw_mod.h"
+#endif
 #include "TJPEGWrapper.h"
 #include "PNGWrapper.h"
 #ifndef WINXP

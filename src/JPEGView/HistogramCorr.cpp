@@ -12,7 +12,7 @@ float CHistogramCorr::sm_BrightnessCorrStrength = 0.2f;
 static __int64 CalculateSum(const int* pHistogram) {
 	__int64 nSum = 0;
 	for (int i = 0; i < 256; i++) {
-		nSum += pHistogram[i] * i;
+		nSum += (__int64)pHistogram[i] * i;
 	}
 	return nSum;
 }
