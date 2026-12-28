@@ -507,6 +507,10 @@ void CSettingsProvider::SaveSettings(const CImageProcessingParams& procParams,
 	WriteString(_T("SlideShowTransitionEffect"), Helpers::ConvertTransitionEffectToString(eSlideShowTransitionEffect));
 
 	m_bUserINIExists = true;
+	delete m_pUserKeys;
+	m_pUserKeys = NULL;
+	delete[] m_pIniUserSectionBuffer;
+	m_pIniUserSectionBuffer = NULL;
 	ReadWriteableINISettings();
 }
 
@@ -690,7 +694,7 @@ LPCTSTR CSettingsProvider::ReadGlobalIniString(LPCTSTR key) {
 LPCTSTR CSettingsProvider::ReadIniString(LPCTSTR key, LPCTSTR fileName, IniHashMap*& keyMap, TCHAR*& pBuffer) {
 	if (keyMap == NULL) {
 		keyMap = new IniHashMap();
-		ReadIniFile(m_sIniNameUser, keyMap, pBuffer);
+		ReadIniFile(fileName, keyMap, pBuffer);
 	}
 	IniHashMap::const_iterator iter;
 	iter = keyMap->find(key);
@@ -714,23 +718,25 @@ void CSettingsProvider::ReadIniFile(LPCTSTR fileName, IniHashMap* keyMap, TCHAR*
 		actualSize = ::GetPrivateProfileSection(SECTION_NAME, pBuffer, bufferSize, fileName);
 	} while (actualSize == bufferSize - 2);
 
-	int index = 0;
 	LPTSTR current = pBuffer;
-	// TODO not sure why the original author manually parses the file instead of using GetPrivateProfileString/Int APIs
 	while (*current != 0) {
+		LPTSTR nextEntry = current + _tcslen(current) + 1;
 		while (*current != 0 && _istspace(*current)) current++;
-		LPCTSTR key = current;
-		while (*current != 0 && !_istspace(*current) && *current != _T('=')) current++;
-		LPCTSTR value = current;
-		if (*current != 0) {
-			*current++ = 0;
-			while (*current != 0 && _istspace(*current)) current++;
-			value = current;
+		LPTSTR key = current;
+		LPTSTR eq = _tcschr(current, _T('='));
+		if (eq != NULL) {
+			LPTSTR keyEnd = eq;
+			while (keyEnd > key && _istspace(*(keyEnd - 1))) {
+				keyEnd--;
+			}
+			*keyEnd = 0;
+			LPTSTR value = eq + 1;
+			while (*value != 0 && _istspace(*value)) value++;
+			if (*key != 0) {
+				(*keyMap)[key] = value;
+			}
 		}
-		if (*key != 0) {
-			(*keyMap)[key] = value;
-		}
-		current += _tcslen(value) + 1;
+		current = nextEntry;
 	}
 }
 
