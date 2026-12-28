@@ -161,7 +161,7 @@ CRect CEXIFDisplay::PanelRect() {
 		if (hWndDC == NULL) {
 			return CRect(m_pos, m_size);
 		}
-		// CDC::~CDC は DeleteDC を呼ぶため、Detach して ReleaseDC に一元化する
+		// Detach so cleanup goes solely through ReleaseDC instead of CDC::~CDC calling DeleteDC (CDC::~CDC は DeleteDC を呼ぶため、Detach して ReleaseDC に一元化する)
 		CDC dc;
 		dc.Attach(hWndDC);
 		HelpersGUI::SelectDefaultGUIFont(dc);

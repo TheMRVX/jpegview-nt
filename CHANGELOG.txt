@@ -1,6 +1,76 @@
 JPEGView Changelog
 ******************
 
+[Unreleased] - TheMRVX/jpegview-nt
+- Promoted English to primary (#1) language across README, developer docs
+  (CLAUDE.md), INI config templates, scripts, and source comments while
+  preserving Japanese as secondary (#2) (README.ja.md, CLAUDE.ja.md,
+  src/JPEGView/Config/doc/JPEGView.ja.ini, bilingual comments).
+- Updated fork branding, URLs, and release script defaults (release.ps1,
+  AboutDlg.cpp, Config/doc/readme.html) to TheMRVX/jpegview-nt while crediting
+  aviscaerulea/jpegview-nt and sylikc/jpegview.
+- Synchronized CHANGELOG.txt with post-v1.3.46 sylikc/jpegview:master commits
+  and all 120 commits from aviscaerulea/jpegview-nt.
+
+[1.3.46.0-nt] 2026-01 to 2026-12 - aviscaerulea/jpegview-nt (120 commits ahead of sylikc/jpegview:master)
+New features:
+- Added SVG/SVGZ rendering support via lunasvg + zlib (with <image> element
+  sanitization to prevent external file access and embedded decoding risks).
+- Added HEIC fallback to Windows Imaging Component (WIC) when libheif fails.
+- Added configurable bidirectional read-ahead caching (ReadAheadBuffers: 2..8,
+  default 5).
+- Note: PDF cover preview via PDFium was briefly added in Feb 2026 and removed
+  in May 2026.
+Performance:
+- Enabled /arch:AVX2 and unified Release|x64 optimization flags (StringPooling,
+  FunctionLevelLinking, IntrinsicFunctions, OptimizeReferences,
+  EnableCOMDATFolding).
+- Raised parallel processing limit to 64 logical cores using Windows
+  GetLogicalProcessorInformation API (fixing AMD Ryzen core detection).
+- Wired CPUCoresUsed into AVIF (dav1d) and HEIF
+  (heif_context_set_max_decoding_threads) decoders.
+- Unified parallel alpha blending (AlphaBlendBackgroundParallel, up to 8 threads
+  for images >= 100k pixels) across WebP/PNG/JXL/AVIF/HEIF/QOI.
+- Integrated mimalloc static memory allocator (/MT, MI_OVERRIDE=ON).
+Bug fixes & security hardening:
+- Fixed thread race conditions across AVIF, JXL, PNG, and WebP decoders.
+- Fixed division-by-zero and exception hangs in ProcessingThreadPool.
+- Fixed resource leaks, null dereferences, UB (new[]/delete[] mismatch in
+  JXLWrapper), EXIFDisplay CDC/CDCHandle mismatch, and ParameterDB sharing
+  violations on concurrent launches.
+- Added EXIF thumbnail bounds checks.
+- Fixed invalid longjmp handling on PNG decode failure.
+- Disabled legacy dcraw fallback path for RAW decoding.
+- Restored x64 MAX_IMAGE_PIXELS limit to 500M px to avoid 32-bit stride wrap.
+- Disabled SVG <image> elements to block SMB/NTLM credential leaks and bundled
+  stb_image vulnerabilities.
+Third-party library updates (bundled binaries):
+- libjpeg-turbo 3.2.0, libwebp 1.6.0, libjxl 0.12.0 (with brotli 1.2.1 fixing
+  CVE-2026-111497), libheif 1.23.7, libde265 1.1.3, libavif 1.4.2, dav1d 1.5.4,
+  LibRaw 0.22.3, lcms2 2.19.1, lunasvg, mimalloc.
+- libpng-apng 1.6.40 and zlib 1.3 retained intentionally because APNG playback
+  regresses with 1.6.54/1.6.58 patches.
+Build, packaging & defaults:
+- Migrated stdext::hash_map to std::unordered_map for VS2022 (v143) and VS2026
+  (v145) compatibility; removed legacy VS2017 solution files.
+- Reorganized Config/language/ and Config/doc/ subdirectories.
+- Added GitHub Actions release workflow (windows-2022), build.bat, Taskfile.yml,
+  release.ps1, and Gitleaks workflow.
+- Renamed LICENSE.txt to LICENSE and bundled MSVC runtime DLLs.
+- Changed default INI values for portable usage: StoreToEXEPath=true,
+  SkipFileOpenDialogOnStartup=true, NavigateWithMouseWheel=true,
+  IniEditor=system, ShowFullScreen=false, DefaultWindowRect=auto,
+  FileDisplayOrder=FileName, AutoZoomModeFullscreen=FitNoZoom,
+  WrapAroundFolder=false.
+
+[1.3.46-master] 2024-06 to 2024-07 - sylikc/jpegview:master (post-v1.3.46 commits)
+New features:
+- Added PSB (Photoshop Big) support up to 300,000 pixels per edge.
+Bugs fixed:
+- Fixed 64-bit file size retrieval (Helpers::GetFileSize) for files > 4 GiB.
+- Added PNG/JPEG workaround for GDI+ bitmaps > INT_MAX bytes and fixed JPEGs
+  over 2^30 pixels.
+
 [1.3.46] 2023-10-07
 New features:
 - Add support for more RAW image formats with LibRaw, ex: CR3 (ICC profiles are supported)

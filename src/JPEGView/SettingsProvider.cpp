@@ -141,7 +141,7 @@ CSettingsProvider::CSettingsProvider(void) {
 	if (m_nNumCores == 0) {
 		m_nNumCores = Helpers::GetOptimalThreadCount();
 	}
-	// 先読みバッファ数（現在表示 + 先読み枚数）。デフォルト 5 で前方 3 枚 + 後方 1 枚の先読み
+	// Total read-ahead buffers (current + prefetched). Default 5 -> 3 forward + 1 backward (先読みバッファ数)
 	m_nReadAheadBuffers = GetInt(_T("ReadAheadBuffers"), 5, 2, 8);
 
 	CString sDownSampling = GetString(_T("DownSamplingFilter"), _T("BestQuality"));

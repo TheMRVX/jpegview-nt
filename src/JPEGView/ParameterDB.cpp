@@ -327,8 +327,8 @@ bool CParameterDBEntry::HasZoomOffsetStored() const {
 /////////////////////////////////////////////////////////////////////////////////////////////
 
 CParameterDB& CParameterDB::This() {
-	// マジックスタティックで生成をスレッド安全化（先読みスレッドが同時に初回呼び出しするため）
-	// ヒープ確保のまま意図的にリークさせ、終了処理後も残存スレッドから安全に参照できるようにする
+	// Use magic static for thread-safe init when read-ahead threads call concurrently (スレッド安全化)
+	// Intentionally leak heap instance so lingering threads remain safe during shutdown (意図的にリークさせる)
 	static CParameterDB* instance = new CParameterDB();
 	return *instance;
 }
@@ -490,7 +490,7 @@ CParameterDB::CParameterDB(void)
 }
 
 CParameterDB::~CParameterDB(void) {
-	// シングルトンは意図的にリークさせるため呼ばれない
+	// Never invoked because the singleton is intentionally leaked (意図的リークのため呼ばれない)
 }
 
 CParameterDBEntry* CParameterDB::FindEntryInternal(__int64 nHash, int& nIndex) {
@@ -542,8 +542,8 @@ CParameterDB::DBBlock* CParameterDB::LoadFromFile(const CString& sParamDBName, b
 	}
 
 	// file exists, open it
-	// 読み込み同士の共有を許可する（排他だと同時起動時に共有違反となる）
-	// 書き込みとの共有は許可しない（書き込み途中の不完全なデータを読まないため）
+	// Allow shared concurrent reads to avoid sharing violations on simultaneous launch (読み込み共有を許可)
+	// Disallow sharing with writers to avoid reading partial data (書き込みとの共有は不許可)
 	HANDLE hFile = ::CreateFile(sParamDBName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (hFile == INVALID_HANDLE_VALUE) {
 		HandleErrorAndCloseHandle(errorOpenFailed, sParamDBName, 0);
@@ -611,7 +611,7 @@ bool CParameterDB::SaveToFile(int nIndex, const CParameterDBEntry & dbEntry) {
 		::CreateDirectory(Helpers::JPEGViewAppDataPath(), NULL);
 	}
 
-	// 読み込みのみ共有を許可する（書き込み同士はデータ保護のため排他を維持）
+	// Allow read sharing only while keeping writes exclusive for data integrity (書き込みは排他維持)
 	HANDLE hFile = ::CreateFile(sParamDBName, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (hFile == INVALID_HANDLE_VALUE) {
 		HandleErrorAndCloseHandle(errorOpenFailed, sParamDBName, 0);

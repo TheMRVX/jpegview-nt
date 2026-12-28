@@ -22,8 +22,8 @@ CWorkThread::~CWorkThread(void) {
 	if (!m_bTerminate) {
 		Terminate();
 	}
-	// キュー残留リクエストの解放
-	// Terminate 完了後はワーカースレッドが動いていないため m_csList は不要だが、安全のため取得する
+	// Free any remaining queued requests (キュー残留リクエストの解放)
+	// Worker thread has exited after Terminate so m_csList is not strictly required, acquired for safety (安全のため取得)
 	::EnterCriticalSection(&m_csList);
 	for (std::list<CRequestBase*>::iterator iter = m_requestList.begin(); iter != m_requestList.end(); ++iter) {
 		delete *iter;

@@ -252,7 +252,7 @@ GiveUp:
 }
 
 // returns if the CPU supports some form of hardware multiprocessing, e.g. hyperthreading or multicore
-// Windows API で物理コア数を取得（Intel/AMD 両対応）
+// Query processor core count via Windows API for Intel/AMD (Windows API でコア数を取得・Intel/AMD 両対応)
 int NumCoresPerPhysicalProc(void) {
 	DWORD bufLen = 0;
 	GetLogicalProcessorInformation(NULL, &bufLen);
@@ -273,7 +273,7 @@ int NumCoresPerPhysicalProc(void) {
 	DWORD count = bufLen / sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION);
 	for (DWORD i = 0; i < count; i++) {
 		if (buffer[i].Relationship == RelationProcessorCore) {
-			// ProcessorMask のビットカウントを加算（各コアの論理プロセッサ数）
+			// Count set bits in ProcessorMask to accumulate logical processors per core (ProcessorMask のビットカウントを加算)
 			DWORD_PTR mask = buffer[i].ProcessorMask;
 			while (mask) {
 				logicalProcessors += (mask & 1);
@@ -286,11 +286,11 @@ int NumCoresPerPhysicalProc(void) {
 	return (logicalProcessors > 0) ? logicalProcessors : 1;
 }
 
-// 最適なスレッド数を取得（論理コア数）
-// HEIF/AVIF デコーダのスレッド並列度に使用
+// Get optimal thread count based on logical cores (最適なスレッド数を取得・論理コア数)
+// Used to configure HEIF/AVIF decoder parallelism (HEIF/AVIF デコーダのスレッド並列度に使用)
 int GetOptimalThreadCount(void) {
-	// 現在の実装では NumCoresPerPhysicalProc() と同じ（論理コア数を返す）
-	// dav1d/libheif は論理コア数でスケールするように設計されているため、これが最適
+	// Currently identical to NumCoresPerPhysicalProc() (returns logical core count / 論理コア数を返す)
+	// dav1d and libheif scale well with logical core counts (論理コア数でのスケールに最適)
 	return NumCoresPerPhysicalProc();
 }
 
