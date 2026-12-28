@@ -6,6 +6,7 @@
 #include "png.h"
 #include "MaxImageDef.h"
 #include <stdexcept>
+#include <new>
 
 // Uncomment to build without APNG support
 //#undef PNG_APNG_SUPPORTED
@@ -158,11 +159,16 @@ void* PngReader::ReadNextFrame(void** exif_chunk, png_uint_32* exif_size)
 		for (j = 0; j < cache.h0; j++)
 			memcpy(cache.rows_image[j + cache.y0] + cache.x0 * 4, cache.rows_frame[j], cache.w0 * 4);
 
-	void* pixels = malloc((size_t)cache.width * cache.height * cache.channels);
+	// Ownership & bounds invariant: BeginReading() enforces width/height <= MAX_IMAGE_DIMENSION,
+	// width * height <= MAX_IMAGE_PIXELS (500M px on x64), and channels == 4, so nPixelBytes
+	// cannot overflow size_t. Allocate with new[] because CJPEGImage::~CJPEGImage() frees
+	// m_pOrigPixels with delete[] (and ReadImage() discards skipped APNG frames with delete[]).
+	size_t nPixelBytes = (size_t)cache.width * cache.height * cache.channels;
+	unsigned char* pixels = new(std::nothrow) unsigned char[nPixelBytes];
 	if (pixels == NULL)
 		return NULL;
 	for (j = 0; j < cache.height; j++)
-		memcpy((char*)pixels + (size_t)j * cache.width * cache.channels, cache.rows_image[j], (size_t)cache.width * cache.channels);
+		memcpy(pixels + (size_t)j * cache.width * cache.channels, cache.rows_image[j], (size_t)cache.width * cache.channels);
 
 #ifdef PNG_APNG_SUPPORTED
 	if (cache.dop == PNG_DISPOSE_OP_PREVIOUS)
@@ -353,7 +359,7 @@ void* PngReader::ReadImage(int& width,
 	bool read_two = cache.frame_index < cache.first;
 	void* pixels = ReadNextFrame(&exif, &exif_size);
 	if (pixels && read_two) {
-		free(pixels);
+		delete[] (unsigned char*)pixels;
 		pixels = ReadNextFrame(&exif, &exif_size);
 	}
 	// On a decoding error ReadNextFrame has already freed the libpng structures that exif points into

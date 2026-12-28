@@ -22,6 +22,23 @@ JPEGView Changelog
     .hif to internal FileList endings (#360), and raised MAX_ENDINGS to 128.
   * Added Dutch (nl) UI translation (#406) at Config/language/strings_nl.txt
     (28 -> 29 languages) and updated docs/INI language lists.
+- Resolved all 16 open CodeQL C++ security and undefined-behavior alerts:
+  * PrintDlg: reset paper/tray pointers and counts after delete[] and on
+    DeviceCapabilities error paths, guard NULL indexing, and fix scalar
+    delete UB on paperNames/trayNames arrays.
+  * PNGWrapper: allocate frame pixel buffers with new(std::nothrow)[] and
+    discard hidden APNG frames with delete[] to match CJPEGImage ownership.
+  * Clipboard, HistogramCorr, JPEGImage, JXLWrapper: widen size/weighted-sum
+    multiplications to size_t / __int64 and guard invalid dimensions and
+    allocation/GlobalLock/SetClipboardData failures.
+  * EXIFReader: bounds-check UserComment offsets/sizes against APP1 end,
+    fix signed-char UTF-16 BOM detection, and decode UTF-16 byte pairs into
+    an aligned wchar_t[] buffer.
+  * FileList: allocate typed wchar_t[] / char[] slideshow buffers (removing
+    char* to wchar_t* cast), check loop bounds before dereferencing, and
+    handle empty reads cleanly.
+  * Excluded dead legacy dcraw_mod.cpp from Debug|x64 and Release|x64 builds
+    and guarded dcraw_mod.h include with #ifdef WINXP per ADR-0002.
 
 [1.3.46.0-nt] 2026-01 to 2026-12 - aviscaerulea/jpegview-nt (120 commits ahead of sylikc/jpegview:master)
 New features:

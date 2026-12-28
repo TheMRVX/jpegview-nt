@@ -903,12 +903,28 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 	}
 
 	int FILE_BUFFER_SIZE = CSettingsProvider::This().MaxSlideShowFileListSize() * 1024;
-	char* fileBuff = new char[FILE_BUFFER_SIZE];
-	char* fileBuffOrig = fileBuff;
-	wchar_t* wideFileBuff = (wchar_t*)fileBuff; // same buffer interpreted as Unicode
+	char* fileBuffOrig = NULL;
+	char* fileBuff = NULL;
+	wchar_t* wideFileBuffOrig = NULL;
+	wchar_t* wideFileBuff = NULL;
 	fseek(fptr, nSeekPos, SEEK_SET);
-	int nRealFileSizeChars = (int)fread(fileBuff, 1, FILE_BUFFER_SIZE, fptr);
-	if (bUnicode) nRealFileSizeChars = nRealFileSizeChars/2;
+	int nRealFileSizeChars = 0;
+	if (bUnicode) {
+		size_t nWideCapacity = (size_t)FILE_BUFFER_SIZE / sizeof(wchar_t);
+		wideFileBuffOrig = new wchar_t[nWideCapacity];
+		wideFileBuff = wideFileBuffOrig;
+		nRealFileSizeChars = (int)fread(wideFileBuff, sizeof(wchar_t), nWideCapacity, fptr);
+	} else {
+		fileBuffOrig = new char[FILE_BUFFER_SIZE];
+		fileBuff = fileBuffOrig;
+		nRealFileSizeChars = (int)fread(fileBuff, 1, FILE_BUFFER_SIZE, fptr);
+	}
+	if (nRealFileSizeChars <= 0) {
+		fclose(fptr);
+		delete[] fileBuffOrig;
+		delete[] wideFileBuffOrig;
+		return true;
+	}
 
 	const int LINE_BUFF_SIZE = 512;
 	TCHAR lineBuff[LINE_BUFF_SIZE + 1];
@@ -920,13 +936,13 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 		if (bUnicode) {
 			wchar_t* pRunning = wideFileBuff;
 			bool bIsNull = false;
-			while (*pRunning != L'\n' && nNumChars < LINE_BUFF_SIZE && nTotalChars < nRealFileSizeChars) {
+			while (nTotalChars < nRealFileSizeChars && nNumChars < LINE_BUFF_SIZE && *pRunning != L'\n') {
 				if (*pRunning == 0) {
 					bIsNull = true;
 				}
 				pRunning++; nNumChars++; nTotalChars++;
 			}
-			bValid = nNumChars < 512 && !bIsNull;
+			bValid = nNumChars < LINE_BUFF_SIZE && !bIsNull;
 			if (bValid) {
 				memcpy(lineBuff, wideFileBuff, (pRunning - wideFileBuff)*sizeof(TCHAR));
 			}
@@ -935,7 +951,7 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 		} else {
 			char* pRunning = fileBuff;
 			bool bIsNull = false;
-			while (*pRunning != '\n' && nNumChars < LINE_BUFF_SIZE && nTotalChars < nRealFileSizeChars) {
+			while (nTotalChars < nRealFileSizeChars && nNumChars < LINE_BUFF_SIZE && *pRunning != '\n') {
 				if (*pRunning == 0) {
 					bIsNull = true;
 				}
@@ -953,6 +969,7 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 			// the file contains very long lines or null characters, it is most likely not a text file
 			fclose(fptr);
 			delete[] fileBuffOrig;
+			delete[] wideFileBuffOrig;
 			return false;
 		}
 		// one line in lineBuff, check if there is a valid file name
@@ -996,5 +1013,6 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 
 	fclose(fptr);
 	delete[] fileBuffOrig;
+	delete[] wideFileBuffOrig;
 	return true;
 }

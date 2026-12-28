@@ -118,14 +118,17 @@ CJPEGImage* CClipboard::PasteImageFromClipboard(HWND hWnd, const CImageProcessin
 
 
 void CClipboard::DoCopy(HWND hWnd, int nWidth, int nHeight, const void* pSourceImageDIB32, LPCTSTR fileName) {
+	if (nWidth <= 0 || nHeight <= 0 || pSourceImageDIB32 == NULL) {
+		return;
+	}
 	if (!::OpenClipboard(hWnd)) {
 		return;
 	}
 	::EmptyClipboard();
 
-	// get needed size of memory block
-	uint32 nSizeLinePadded = Helpers::DoPadding(nWidth*3, 4);
-	uint32 nSizeBytes = sizeof(BITMAPINFO) + nSizeLinePadded * nHeight;
+	// Compute padded 24-bpp scanline and total DIB size in size_t to avoid 32-bit overflow before GlobalAlloc.
+	size_t nSizeLinePadded = ((size_t)nWidth * 3 + 3) & ~(size_t)3;
+	size_t nSizeBytes = sizeof(BITMAPINFO) + nSizeLinePadded * (size_t)nHeight;
 	
 	// Allocate memory
 	HGLOBAL hMem = ::GlobalAlloc(GMEM_MOVEABLE, nSizeBytes);
@@ -133,7 +136,12 @@ void CClipboard::DoCopy(HWND hWnd, int nWidth, int nHeight, const void* pSourceI
 		::CloseClipboard();
 		return;
 	}
-	void* pMemory = ::GlobalLock(hMem); 
+	void* pMemory = ::GlobalLock(hMem);
+	if (pMemory == NULL) {
+		::GlobalFree(hMem);
+		::CloseClipboard();
+		return;
+	}
 
 	BITMAPINFO* pBMInfo = (BITMAPINFO*) pMemory;
 	memset(pBMInfo, 0, sizeof(BITMAPINFO));
@@ -151,8 +159,10 @@ void CClipboard::DoCopy(HWND hWnd, int nWidth, int nHeight, const void* pSourceI
 	uint8* pDIBPixelsTarget = (uint8*)pMemory + sizeof(BITMAPINFO) - sizeof(RGBQUAD);
 	CBasicProcessing::Convert32bppTo24bppDIB(nWidth, nHeight, pDIBPixelsTarget, pSourceImageDIB32, true);
 
-	::GlobalUnlock(hMem); 
-	::SetClipboardData(CF_DIB, hMem);
+	::GlobalUnlock(hMem);
+	if (::SetClipboardData(CF_DIB, hMem) == NULL) {
+		::GlobalFree(hMem);
+	}
 
 	if (fileName != NULL) {
 		CopyOriginalFileNameToClipboard(fileName);
