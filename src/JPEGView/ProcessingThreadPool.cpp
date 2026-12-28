@@ -88,7 +88,7 @@ bool CProcessingThreadPool::Process(CProcessingRequest* pRequest) {
 			while (nNumThreadsUsed > 1 && (nSliceCY = ~(pRequest->StripPadding - 1) & (nTargetCY / nNumThreadsUsed)) < pRequest->StripPadding) {
 				nNumThreadsUsed--;
 			}
-			// nNumThreadsUsed が 1 に減少した場合はワーカースレッド不要、呼び出しスレッドのみで処理
+			// Run on calling thread only when nNumThreadsUsed shrinks to 1 (1 に減少時は呼び出しスレッドのみ)
 			if (nNumThreadsUsed <= 1) {
 				CProcessingThread::DoProcess(pRequest, 0, nTargetCY);
 			} else {
@@ -159,7 +159,7 @@ void CProcessingThread::ProcessRequest(CRequestBase& request) {
 		DoProcess(pWrappedRequest->InnerRequest, pWrappedRequest->Offset, pWrappedRequest->SizeY);
 	}
 	catch (...) {
-		// 例外発生時は処理失敗として記録。EventFinished のシグナルは基底クラスが担保
+		// Record failure on exception; base class guarantees EventFinished is signaled (例外時は失敗記録・シグナルは基底クラス担保)
 		pWrappedRequest->InnerRequest->Success = false;
 	}
 }

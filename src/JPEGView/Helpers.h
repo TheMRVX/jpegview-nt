@@ -101,7 +101,7 @@ namespace Helpers {
 	CString SystemTimeToString(const SYSTEMTIME &time);
 
 	// pixel is ARGB, backgroundColor is BGR. Returns ARGB
-	// 整数演算による 255 除算: (v + 128 + ((v + 128) >> 8)) >> 8
+	// Fast integer division by 255: (v + 128 + ((v + 128) >> 8)) >> 8 (整数演算による 255 除算)
 	static inline uint32 AlphaBlendBackground(uint32 pixel, COLORREF backgroundColor)
 	{
 		uint32 alpha = pixel & 0xFF000000;
@@ -194,8 +194,8 @@ namespace Helpers {
 	// Get number of cores per physical processor, not counting hyperthreading
 	int NumCoresPerPhysicalProc(void);
 
-	// 最適なスレッド数を取得（論理コア数）
-	// HEIF/AVIF デコーダのスレッド並列度に使用
+	// Get optimal thread count based on logical cores (最適なスレッド数を取得・論理コア数)
+	// Used to configure HEIF/AVIF decoder parallelism (HEIF/AVIF デコーダのスレッド並列度に使用)
 	int GetOptimalThreadCount(void);
 
 	// Gets the path where JPEGView stores its application data, including a trailing backslash

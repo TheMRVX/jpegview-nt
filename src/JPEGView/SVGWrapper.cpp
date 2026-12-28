@@ -8,19 +8,19 @@
 #include <lunasvg.h>
 #include <zlib.h>
 
-// SVGZ (gzip 圧縮 SVG) を展開
-// 展開後のサイズは非圧縮 SVG と同じ MAX_SVG_FILE_SIZE を上限とし、超えた場合と gzip が不正な場合は NULL を返す
+// Decompress SVGZ (gzip-compressed SVG) (SVGZ を展開)
+// Enforces MAX_SVG_FILE_SIZE on decompressed output; returns NULL on overflow or invalid gzip (上限超過・不正 gzip 時は NULL)
 unsigned char* SvgReader::DecompressSvgz(const void* data, int size, unsigned long& outSize) {
 	if (size < 2) return NULL;
 
-	// gzip マジックバイト判定 (0x1F 0x8B)
+	// Check gzip magic bytes (0x1F 0x8B) (gzip マジックバイト判定)
 	const unsigned char* bytes = (const unsigned char*)data;
 	if (bytes[0] != 0x1F || bytes[1] != 0x8B) {
-		// 通常の SVG（非圧縮）
+		// Plain uncompressed SVG (通常の非圧縮 SVG)
 		return NULL;
 	}
 
-	// 展開先バッファ確保（入力の 20 倍を初期サイズと仮定し、上限で頭打ちにする）
+	// Allocate output buffer starting at 20x input size, capped at limit (展開先バッファ確保)
 	unsigned long bufferSize = min((unsigned long)size * 20, (unsigned long)MAX_SVG_FILE_SIZE);
 	unsigned char* buffer = new unsigned char[bufferSize];
 
@@ -30,37 +30,37 @@ unsigned char* SvgReader::DecompressSvgz(const void* data, int size, unsigned lo
 	stream.next_out = buffer;
 	stream.avail_out = bufferSize;
 
-	// inflateInit2 で gzip 形式を指定 (windowBits = 15 + 16)
+	// Select gzip decoding via inflateInit2 (windowBits = 15 + 16) (gzip 形式を指定)
 	int ret = inflateInit2(&stream, 15 + 16);
 	if (ret != Z_OK) {
 		delete[] buffer;
 		return NULL;
 	}
 
-	// 展開実行（必要に応じてバッファを拡張）
+	// Inflate stream, growing buffer as needed (必要に応じて拡張して展開)
 	while (true) {
 		ret = inflate(&stream, Z_NO_FLUSH);
 		if (ret == Z_STREAM_END) {
-			// 展開完了
+			// Decompression complete (展開完了)
 			outSize = stream.total_out;
 			inflateEnd(&stream);
 			return buffer;
 		}
 		if (ret != Z_OK && ret != Z_BUF_ERROR) {
-			// エラー
+			// Decompression error (エラー)
 			inflateEnd(&stream);
 			delete[] buffer;
 			return NULL;
 		}
 
-		// 出力に空きを残して止まったときは、入力が途中で切れている
+		// Stopping with unused output space indicates truncated input (入力が途中で切れている)
 		if (stream.avail_out != 0) {
 			inflateEnd(&stream);
 			delete[] buffer;
 			return NULL;
 		}
 
-		// バッファ不足の場合は上限まで拡張し、上限を超える SVGZ は拒否する
+		// Grow buffer up to limit; reject SVGZ exceeding MAX_SVG_FILE_SIZE (上限まで拡張・超過は拒否)
 		if (bufferSize >= MAX_SVG_FILE_SIZE) {
 			inflateEnd(&stream);
 			delete[] buffer;
@@ -77,10 +77,10 @@ unsigned char* SvgReader::DecompressSvgz(const void* data, int size, unsigned lo
 	}
 }
 
-// <image> 要素を描画対象から外す
-// lunasvg は <image> の href を data: 以外ならそのままファイルとして開き（UNC パスなら SMB 接続で NTLM 認証情報を送出する）、
-// data: なら同梱 stb_image でデコードする（GIF などに既知の脆弱性がある）。
-// タグ名を同じ長さの未知の要素名 "<_mage" へ置き換え、lunasvg に読み込ませない。
+// Disable <image> elements before rendering (<image> 要素を描画対象から外す)
+// lunasvg opens non-data: href targets directly as files (risking SMB/NTLM leaks via UNC paths),
+// and decodes data: URIs using bundled stb_image (which has known vulnerabilities, e.g. in GIF).
+// Rename tag to same-length unknown element "<_mage" so lunasvg skips it (同長の未知要素名へ置換).
 void SvgReader::DisableImageElements(char* data, size_t size) {
 	static const char tag[] = "<image";
 	const size_t tagLen = sizeof(tag) - 1;
@@ -88,7 +88,7 @@ void SvgReader::DisableImageElements(char* data, size_t size) {
 		if (memcmp(data + i, tag, tagLen) != 0) {
 			continue;
 		}
-		// 要素名の直後は空白、'/'、'>' のいずれか（<imageFoo などの別名は対象外）
+		// Match whitespace, '/', or '>' right after name to skip tags like <imageFoo (別名は対象外)
 		char next = data[i + tagLen];
 		if (next == ' ' || next == '\t' || next == '\r' || next == '\n' || next == '/' || next == '>') {
 			data[i + 1] = '_';
@@ -96,14 +96,14 @@ void SvgReader::DisableImageElements(char* data, size_t size) {
 	}
 }
 
-// 画面サイズに基づく最適レンダリングサイズを計算
+// Compute optimal render size fitted to screen dimensions (画面サイズに基づく最適サイズ計算)
 void SvgReader::CalculateFitSize(float svgWidth, float svgHeight,
 	int& outWidth, int& outHeight) {
-	// プライマリモニタの画面解像度を取得
+	// Query primary monitor resolution (プライマリモニタの画面解像度を取得)
 	int screenWidth = ::GetSystemMetrics(SM_CXSCREEN);
 	int screenHeight = ::GetSystemMetrics(SM_CYSCREEN);
 
-	// アスペクト比を維持して画面に収まるサイズを計算
+	// Scale while preserving aspect ratio to fit screen (アスペクト比を維持して収める)
 	float scaleX = (float)screenWidth / svgWidth;
 	float scaleY = (float)screenHeight / svgHeight;
 	float scale = min(scaleX, scaleY);
@@ -111,7 +111,7 @@ void SvgReader::CalculateFitSize(float svgWidth, float svgHeight,
 	outWidth = (int)(svgWidth * scale);
 	outHeight = (int)(svgHeight * scale);
 
-	// 次元上限チェック
+	// Enforce maximum dimension limit (次元上限チェック)
 	if (outWidth > MAX_IMAGE_DIMENSION) {
 		float ratio = (float)MAX_IMAGE_DIMENSION / outWidth;
 		outWidth = MAX_IMAGE_DIMENSION;
@@ -127,21 +127,21 @@ void SvgReader::CalculateFitSize(float svgWidth, float svgHeight,
 void* SvgReader::ReadImage(int& width, int& height, int& bpp,
 	bool& outOfMemory, void* buffer, int sizebytes)
 {
-	// フォールバック用日本語フォントの初期化（初回のみ）
+	// Initialize fallback Japanese font once (フォールバック用日本語フォントの初回初期化)
 	static bool fontsInitialized = false;
 	if (!fontsInitialized) {
 		fontsInitialized = true;
 
-		// システムフォントディレクトリの動的取得
+		// Dynamically locate system fonts directory (システムフォントディレクトリの動的取得)
 		char fontsDir[MAX_PATH] = {};
 		if (FAILED(::SHGetFolderPathA(NULL, CSIDL_FONTS, NULL, 0, fontsDir))) {
-			// フォールバック: 標準パスを使用
+			// Fallback to standard Windows fonts path (標準パスを使用)
 			strcpy_s(fontsDir, "C:\\Windows\\Fonts");
 		}
 
-		// Yu Gothic → Meiryo → MS Gothic の優先順
-		// Yu Gothic, MS Gothic は Win11 コアフォント（全エディション同梱）
-		// Meiryo は Supplemental だが日本語環境では通常インストール済み
+		// Priority order: Yu Gothic -> Meiryo -> MS Gothic (優先順)
+		// Yu Gothic and MS Gothic are Win11 core fonts included on all editions (全エディション同梱)
+		// Meiryo is supplemental, usually installed on Japanese locales (日本語環境では通常同梱)
 		static const char* fontFiles[] = {
 			"YuGothR.ttc",
 			"meiryo.ttc",
@@ -151,11 +151,11 @@ void* SvgReader::ReadImage(int& width, int& height, int& bpp,
 			char fontPath[MAX_PATH];
 			sprintf_s(fontPath, "%s\\%s", fontsDir, fontFile);
 			if (::GetFileAttributesA(fontPath) != INVALID_FILE_ATTRIBUTES) {
-				// generic family 名で登録し、Arial 等へのフォールバックを防ぐ
+				// Register generic families to prevent fallback to fonts lacking Japanese glyphs (generic family 登録)
 				lunasvg_add_font_face_from_file("sans-serif", false, false, fontPath);
 				lunasvg_add_font_face_from_file("serif", false, false, fontPath);
 				lunasvg_add_font_face_from_file("monospace", false, false, fontPath);
-				// font-family 未指定時のフォールバック
+				// Fallback when font-family is omitted (font-family 未指定時)
 				lunasvg_add_font_face_from_file("", false, false, fontPath);
 				break;
 			}
@@ -174,7 +174,7 @@ void* SvgReader::ReadImage(int& width, int& height, int& bpp,
 	int svgSize = sizebytes;
 	unsigned char* decompressedData = NULL;
 
-	// SVGZ 判定と展開
+	// Detect and decompress SVGZ (SVGZ 判定と展開)
 	unsigned long decompressedSize = 0;
 	decompressedData = DecompressSvgz(buffer, sizebytes, decompressedSize);
 	if (decompressedData != NULL) {
@@ -184,7 +184,7 @@ void* SvgReader::ReadImage(int& width, int& height, int& bpp,
 
 	DisableImageElements(svgData, svgSize);
 
-	// SVG パース
+	// Parse SVG document (SVG パース)
 	auto document = lunasvg::Document::loadFromData(svgData, svgSize);
 	if (decompressedData != NULL) {
 		delete[] decompressedData;
@@ -194,11 +194,11 @@ void* SvgReader::ReadImage(int& width, int& height, int& bpp,
 		return NULL;
 	}
 
-	// SVG サイズ取得
+	// Get intrinsic SVG dimensions (SVG サイズ取得)
 	float svgWidth = (float)document->width();
 	float svgHeight = (float)document->height();
 
-	// サイズが未定義の場合はバウンディングボックスから取得
+	// Fall back to bounding box when dimensions are unspecified (バウンディングボックスから取得)
 	if (svgWidth <= 0 || svgHeight <= 0) {
 		auto box = document->boundingBox();
 		svgWidth = box.w;
@@ -209,31 +209,31 @@ void* SvgReader::ReadImage(int& width, int& height, int& bpp,
 		return NULL;
 	}
 
-	// 画面フィットサイズ計算
+	// Compute screen-fitted render size (画面フィットサイズ計算)
 	CalculateFitSize(svgWidth, svgHeight, width, height);
 
-	// ピクセル上限チェック
+	// Check total pixel limit (ピクセル上限チェック)
 	if (abs((double)width * height) > MAX_IMAGE_PIXELS) {
 		outOfMemory = true;
 		return NULL;
 	}
 
-	// ビットマップレンダリング（白背景: 0xFFFFFFFF）
+	// Render bitmap on white background: 0xFFFFFFFF (白背景でレンダリング)
 	auto bitmap = document->renderToBitmap(width, height, 0xFFFFFFFF);
 	if (bitmap.isNull()) {
 		outOfMemory = true;
 		return NULL;
 	}
 
-	// ピクセルデータ取得（lunasvg は ARGB 形式で返す）
+	// Retrieve rendered pixels; lunasvg outputs ARGB (ARGB 形式で取得)
 	const uint32_t* argbData = (const uint32_t*)bitmap.data();
 	int pixelCount = width * height;
 
-	// BGRA 形式にコピー + バイトスワップ
+	// Copy and swap channels to BGRA (BGRA 形式にコピー)
 	unsigned char* pPixelData = new unsigned char[pixelCount * 4];
 	for (int i = 0; i < pixelCount; i++) {
 		uint32_t pixel = argbData[i];
-		// ARGB → BGRA (白背景なので alpha は無視してよい)
+		// Convert ARGB -> BGRA (alpha can be ignored over white background / 白背景なので alpha 無視可)
 		pPixelData[i * 4 + 0] = (pixel >> 0) & 0xFF;  // B
 		pPixelData[i * 4 + 1] = (pixel >> 8) & 0xFF;  // G
 		pPixelData[i * 4 + 2] = (pixel >> 16) & 0xFF; // R

@@ -14,11 +14,11 @@
 #include <math.h>
 #include <assert.h>
 
-// 元のワークアラウンド: AVX2 使用時に >3200px でフリーズするバグの回避
-// 根本原因: ApplyFilterAVX.cpp が /arch:AVX でコンパイルされていたが、
-// AVX2 整数 intrinsics を使用しており ISA 不整合が発生していた。
-// プロジェクト全体を /arch:AVX2 に統一したため、ワークアラウンドは不要。
-// フリーズが再発する場合は以下のコメントを外すこと:
+// Former workaround for >3200px freeze with AVX2 (AVX2 使用時のフリーズ回避)
+// Root cause: ApplyFilterAVX.cpp was compiled with /arch:AVX while
+// using AVX2 integer intrinsics, causing an ISA mismatch (ISA 不整合).
+// Unified the entire project on /arch:AVX2, so the workaround is no longer needed (統一済みのため不要).
+// Uncomment below if the freeze recurs (再発時はコメントを外すこと):
 // #define AVX_SSE_FREEZE_FALLBACK
 
 ///////////////////////////////////////////////////////////////////////////////////

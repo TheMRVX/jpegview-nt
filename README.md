@@ -1,106 +1,114 @@
 # JPEGView-nt
-[![日本語](https://img.shields.io/badge/lang-日本語-red)](README.md)
-[![English](https://img.shields.io/badge/lang-English-blue)](README.en.md)
-[![Release](https://img.shields.io/github/v/release/aviscaerulea/jpegview-nt)](https://github.com/aviscaerulea/jpegview-nt/releases/latest)
-[![License](https://img.shields.io/github/license/aviscaerulea/jpegview-nt)](LICENSE)
-[![Build](https://github.com/aviscaerulea/jpegview-nt/actions/workflows/release.yml/badge.svg)](https://github.com/aviscaerulea/jpegview-nt/actions/workflows/release.yml)
+[![English](https://img.shields.io/badge/lang-English-blue)](README.md)
+[![日本語](https://img.shields.io/badge/lang-日本語-red)](README.ja.md)
+[![Release](https://img.shields.io/github/v/release/TheMRVX/jpegview-nt)](https://github.com/TheMRVX/jpegview-nt/releases/latest)
+[![License](https://img.shields.io/github/license/TheMRVX/jpegview-nt)](LICENSE)
+[![Build](https://github.com/TheMRVX/jpegview-nt/actions/workflows/release.yml/badge.svg)](https://github.com/TheMRVX/jpegview-nt/actions/workflows/release.yml)
 
-JPEGView-nt は、Windows 向けの軽量で高速な画像ビューアです。[sylikc/jpegview](https://github.com/sylikc/jpegview) の `v1.3.46.0` からフォークし、対応形式と表示速度を強化した個人カスタマイズ版です。HEIC/HEIF と SVG の表示に対応し、AVX2 命令とマルチスレッド処理によって大きな画像でも待たずに閲覧できます。
+JPEGView-nt is a lean and fast image viewer for Windows. This repository (`TheMRVX/jpegview-nt`) is a fork of [aviscaerulea/jpegview-nt](https://github.com/aviscaerulea/jpegview-nt) (which is itself 120 commits ahead of [sylikc/jpegview](https://github.com/sylikc/jpegview) `v1.3.46.0` / `master`), with expanded format support, updated decoders, security fixes, and improved display speed. It can display HEIC/HEIF and SVG, and AVX2 instructions combined with multithreaded processing keep even large images responsive.
 
-## 機能
+For the full history of upstream and fork changes, see [CHANGELOG.txt](CHANGELOG.txt).
 
-- 対応形式：JPEG、PNG、WebP、HEIC/HEIF、AVIF、JPEG XL、SVG、カメラ RAW など 19 形式を内蔵対応
-- 高速表示：SIMD 演算、マルチスレッド処理、先読みキャッシュの組み合わせによる表示の高速化
-- 画像調整：シャープネス、色調、コントラスト、回転、遠近補正を表示したまま適用
-- スライドショー：フォルダ内の画像を連続再生
-- ポータブル動作：インストール不要で、展開したフォルダのまま実行可能
-- 多言語 UI：28 言語に対応し、Windows のロケールを自動判定
+## Features
 
-### 対応画像形式
+- Formats: 19 built-in including JPEG, PNG, WebP, HEIC/HEIF, AVIF, JPEG XL, SVG, and camera RAW
+- Fast display: SIMD arithmetic, multithreaded processing, and a read-ahead cache working together
+- Image adjustment: sharpness, color balance, contrast, rotation, and perspective while viewing
+- Slideshow: plays the images in a folder one after another
+- Portable operation: no installation required; run it straight from the extracted folder
+- Multilingual UI: 28 languages, auto-detected from the Windows locale
 
-| 区分 | 形式 |
+### Supported Image Formats
+
+| Category | Formats |
 | --- | --- |
-| 一般 | JPEG（jpg, jpeg, jfif）、PNG（APNG を含む）、GIF、BMP、TIFF |
-| 新しい形式 | WebP、JPEG XL、HEIF/HEIC、AVIF、QOI |
-| ベクタ | SVG、SVGZ |
-| その他 | TGA、PSD/PSB |
-| カメラ RAW | DNG、CR2/CR3、NEF、ARW、ORF、RW2、RAF ほか |
-| WIC 経由 | WDP、HDP、JXR |
+| Common | JPEG (jpg, jpeg, jfif), PNG (including APNG), GIF, BMP, TIFF |
+| Modern | WebP, JPEG XL, HEIF/HEIC, AVIF, QOI |
+| Vector | SVG, SVGZ |
+| Other | TGA, PSD/PSB |
+| Camera RAW | DNG, CR2/CR3, NEF, ARW, ORF, RW2, RAF, and more |
+| Via WIC | WDP, HDP, JXR |
 
-カメラ RAW の詳細な対応機種は [LibRaw supported cameras](https://www.libraw.org/supported-cameras) を参照してください。上記以外の形式も、Windows が対応していれば Windows Imaging Component 経由で表示します。
+For the full list of supported camera models, see [LibRaw supported cameras](https://www.libraw.org/supported-cameras). Formats not listed above are still displayed through Windows Imaging Component when Windows itself supports them.
 
-### フォーク元からの変更点
+### Fork Lineage & Changes from Upstream
 
-| 分類 | 内容 |
+`TheMRVX/jpegview-nt` → forked from `aviscaerulea/jpegview-nt` → forked from `sylikc/jpegview` (`v1.3.46.0` / `master`, commit `efd55a1`).
+
+| Category | Details |
 | --- | --- |
-| 表示形式 | SVG/SVGZ の表示に対応。HEIC は読み込みに失敗すると Windows 標準の機能で再試行 |
-| 高速化 | AVX2 命令の有効化、並列処理の上限を 64 スレッドへ拡大、メモリ確保の高速化 |
-| 依存ライブラリ | libjpeg-turbo、libwebp、libjxl、libheif、LibRaw などを最新版へ更新 |
+| Formats | Added SVG/SVGZ display (`lunasvg` + `zlib`, with `<image>` elements sanitized). HEIC falls back to the built-in Windows decoder (WIC) when decoding fails |
+| Performance | Enabled AVX2 instructions, raised the parallel processing limit to 64 logical cores, wired `CPUCoresUsed` into AVIF/HEIF decoders, parallelized alpha blending, and integrated `mimalloc` |
+| Security & Stability | Fixed decoder thread races, `ProcessingThreadPool` edge-case hangs, `ParameterDB` sharing violations, PNG `longjmp` handling, EXIF thumbnail bounds checks, and legacy `dcraw` fallback |
+| Dependencies | Updated libjpeg-turbo, libwebp, libjxl (with brotli 1.2.1), libheif, libde265, libavif, dav1d, LibRaw, and lcms2 |
+| Language Priority | English is the primary (#1) language across documentation, INI templates, scripts, and source comments; Japanese is retained as secondary (#2) (`README.ja.md`, `CLAUDE.ja.md`, `src/JPEGView/Config/doc/JPEGView.ja.ini`) |
 
-## インストール
+## Installation
 
-### 動作要件
+### Requirements
 
-- Windows 10/11 の 64bit 版
-- AVX2 に対応した CPU
+- Windows 10/11, 64-bit
+- A CPU with AVX2 support
 
-### 手順
+### Steps
 
-#### リリースの ZIP から
+#### From the release ZIP
 
-[リリースページ](https://github.com/aviscaerulea/jpegview-nt/releases/latest) から ZIP をダウンロードします。次に任意の場所へ展開します。展開したフォルダの `JPEGView.exe` をそのまま実行できます。
+Download the ZIP from the [releases page](https://github.com/TheMRVX/jpegview-nt/releases/latest) and extract it anywhere. Run `JPEGView.exe` from the extracted folder as-is.
 
-初期状態では設定を実行ファイルと同じフォルダへ保存するため、書き込みできない `Program Files` 配下には置かないでください。
+By default the settings are saved next to the executable, so do not place the folder under `Program Files`, where writing is not permitted.
 
-#### Scoop から
+#### Upstream Scoop Bucket (aviscaerulea/jpegview-nt)
+
+The Scoop bucket below distributes the upstream `aviscaerulea/jpegview-nt` build rather than `TheMRVX/jpegview-nt`:
 
 ```shell
 scoop bucket add aviscaerulea https://github.com/aviscaerulea/scoop-bucket
 scoop install jpegview-nt
 ```
 
-## 使い方
+## Usage
 
-`JPEGView.exe` に画像ファイルをドラッグするか、エクスプローラの「プログラムから開く」で `JPEGView.exe` を選ぶと画像を表示します。表示した画像と同じフォルダ内の画像を、そのまま順に閲覧できます。
+Drag an image file onto `JPEGView.exe`, or pick `JPEGView.exe` from the Explorer "Open with" menu. You can then browse through the other images in the same folder in order.
 
-主なキー操作は次のとおりです。
+The main key bindings are as follows.
 
-| 操作 | 動作 |
+| Input | Action |
 | --- | --- |
-| ← / → | 前後の画像へ移動 |
-| マウスホイール | 前後の画像へ移動 |
-| Space | 画面に合わせる表示と等倍表示の切り替え |
-| Ctrl + ↑ / ↓ | 拡大、縮小 |
-| F11 | 全画面表示の切り替え |
-| Ctrl + N | ナビゲーションパネルの表示切り替え |
-| Ctrl + C | 画像をクリップボードへコピー |
-| Ctrl + S | 画像を保存 |
+| ← / → | Move to the previous or next image |
+| Mouse wheel | Move to the previous or next image |
+| Space | Toggle between fit-to-screen and actual size |
+| Ctrl + ↑ / ↓ | Zoom in, zoom out |
+| F11 | Toggle full screen |
+| Ctrl + N | Toggle the navigation panel |
+| Ctrl + C | Copy the image to the clipboard |
+| Ctrl + S | Save the image |
 
-回転、クロップ、傾き補正などの編集パネルは、画面下部のナビゲーションパネルから開きます。
+Editing panels such as rotation, cropping, and perspective correction are opened from the navigation panel at the bottom of the window.
 
-## 設定
+## Configuration
 
-設定は実行ファイルと同じフォルダの `JPEGView.ini` に保存します。各項目には日本語の説明を付けているため、詳細はファイル内のコメントを参照してください。
+Settings are stored in `JPEGView.ini` next to the executable. Every entry carries an inline English comment; a Japanese-commented reference copy is preserved in `doc/JPEGView.ja.ini` (`src/JPEGView/Config/doc/JPEGView.ja.ini`).
 
-| 項目 | 内容 |
+| Key | Description |
 | --- | --- |
-| `StoreToEXEPath` | 設定の保存先。true で実行ファイルと同じフォルダ、false でユーザのアプリデータフォルダ |
-| `CPUCoresUsed` | 画像処理に使う CPU コア数。0 で自動検出 |
-| `ReadAheadBuffers` | 先読みバッファ数。大きいほど連続閲覧が速くなり、メモリ使用量が増える |
-| `Language` | UI の言語。auto で Windows のロケールに追従 |
+| `StoreToEXEPath` | Where settings are saved. `true` for the folder holding the executable, `false` for the user application data folder |
+| `CPUCoresUsed` | Number of CPU cores used for image processing. `0` auto-detects logical cores (or `1`..`64`) |
+| `ReadAheadBuffers` | Number of read-ahead buffers (`2`..`8`, default `5`). Larger values speed up sequential browsing and use more memory |
+| `Language` | UI language. `auto` follows the Windows locale |
 
-キーの割り当ては、同じフォルダの `KeyMap.txt` で変更します。
+Key bindings are changed in `KeyMap.txt`, located in the same folder.
 
-## 制限事項
+## Limitations
 
-- 配布は 64bit 版のみで、32bit 版と MSI インストーラは提供しない
-- AVX2 に対応しない CPU では起動できない
-- 実行ファイルにコード署名がないため、初回起動時に SmartScreen の警告が出る
-- SVG に埋め込んだ写真などの画像は、安全のため表示しない
-- 同梱ドキュメント（`doc` フォルダ）はフォーク元のもので、本フォークの変更点は反映していない
+- Only a 64-bit build is distributed; no 32-bit build and no MSI installer
+- The application will not start on a CPU without AVX2 support
+- The executable is not code-signed, so SmartScreen shows a warning on first launch
+- Photos and other images embedded in an SVG are not shown, for security reasons
+- The bundled documentation (`doc` folder) is from upstream and does not cover all fork changes
 
-## ライセンス
+## License
 
-本体は GNU General Public License v2 です。詳細は [LICENSE](LICENSE) を参照してください。
+The application itself is licensed under the GNU General Public License v2. See [LICENSE](LICENSE) for details.
 
-同梱する libheif、libde265、LibRaw は LGPL のため、静的リンクせず DLL として配布しています。利用者はこれらの DLL を差し替えられます。
+The bundled libheif, libde265, and LibRaw are LGPL-licensed, so they are shipped as DLLs rather than statically linked. Users are free to replace those DLLs.

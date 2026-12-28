@@ -43,7 +43,7 @@ CJPEGImage* CJPEGProvider::RequestImage(CFileList* pFileList, EReadAheadDirectio
 	// Search if we have the requested image already present or in progress
 	CImageRequest* pRequest = FindRequest(strFileName, nFrameIndex);
 	bool bDirectionChanged = eDirection != m_eOldDirection || eDirection == TOGGLE;
-	// 双方向先読みなので方向転換時も先読みキャッシュを保持（TOGGLE は例外的に全破棄）
+	// Retain read-ahead cache on direction change for bidirectional prefetch; TOGGLE clears all (双方向先読み・TOGGLE は全破棄)
 	bool bRemoveAlsoActiveRequests = (eDirection == TOGGLE && bDirectionChanged);
 	bool bWasOutOfMemory = false;
 	m_eOldDirection = eDirection;
@@ -102,23 +102,23 @@ CJPEGImage* CJPEGProvider::RequestImage(CFileList* pFileList, EReadAheadDirectio
 
 	// check if we shall start new requests (don't start another request if we are short of memory!)
 	if (m_requestList.size() < (unsigned int)m_nNumBuffers && !bWasOutOfMemory && eDirection != NONE) {
-		// 双方向先読み: 空きバッファを前方向（3/4）と後方向（1/4）に配分
+		// Bidirectional read-ahead: allocate free buffers 3/4 forward and 1/4 backward (前方向 3/4・後方向 1/4)
 		int nAvailableSlots = m_nNumBuffers - (int)m_requestList.size();
 		if (nAvailableSlots > 0) {
-			// 進行方向の先読み枚数（最低 1 枚、空きの 75%）
+			// Forward prefetch count (at least 1, 75% of free slots / 進行方向の先読み枚数)
 			int nForwardRequests = max(1, (nAvailableSlots * 3 + 3) / 4);
-			// 逆方向の先読み枚数（残り全て、最低 0 枚）
+			// Backward prefetch count (remaining slots, min 0 / 逆方向の先読み枚数)
 			int nBackwardRequests = max(0, nAvailableSlots - nForwardRequests);
 
-			// TOGGLE の場合は双方向先読みしない（2 画像間の切り替え専用）
+			// Disable bidirectional read-ahead for TOGGLE (A/B switching only / 2 画像切り替え専用)
 			if (eDirection == TOGGLE) {
 				nBackwardRequests = 0;
 			}
 
-			// 進行方向の先読み
+			// Prefetch in active direction (進行方向の先読み)
 			StartNewRequestBundle(pFileList, eDirection, processParams, nForwardRequests, pRequest);
 
-			// 逆方向の先読み（TOGGLE 以外）
+			// Prefetch in reverse direction except for TOGGLE (逆方向の先読み)
 			if (nBackwardRequests > 0) {
 				EReadAheadDirection eReverseDirection = (eDirection == FORWARD) ? BACKWARD : FORWARD;
 				StartNewRequestBundle(pFileList, eReverseDirection, processParams, nBackwardRequests, pRequest);
@@ -376,7 +376,7 @@ void CJPEGProvider::DeleteElementAt(std::list<CImageRequest*>::iterator iterator
 }
 
 void CJPEGProvider::DeleteElement(CImageRequest* pRequest) {
-	m_requestList.remove(pRequest);  // リストから先に除去
+	m_requestList.remove(pRequest);  // Remove from list first (リストから先に除去)
 	delete pRequest->Image;
 	delete pRequest;
 }

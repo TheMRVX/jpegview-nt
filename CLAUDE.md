@@ -1,107 +1,119 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to AI coding assistants when working with code in this repository.
 
-## フォーク元からの変更点
+> **Language Policy**: English is the primary (#1) language across documentation, INI config templates, scripts, and source comments. Japanese is preserved as the secondary (#2) language (`README.ja.md`, `CLAUDE.ja.md`, `src/JPEGView/Config/doc/JPEGView.ja.ini`, and bilingual comments where Japanese comments existed previously). Do **not** remove UI translation files in `src/JPEGView/Config/language/`.
 
-フォーク元: https://github.com/sylikc/jpegview
+## Fork Lineage
 
-| コミット | 内容 |
+- **This repository**: `TheMRVX/jpegview-nt`
+- **Parent fork**: `aviscaerulea/jpegview-nt` (120 commits ahead of `sylikc/jpegview:master`, 0 behind)
+- **Original upstream**: `sylikc/jpegview` (`v1.3.46.0` / `master`, commit `efd55a1`)
+
+See [CHANGELOG.txt](CHANGELOG.txt) for a concise summary of post-`v1.3.46` upstream commits and fork changes.
+
+## Major Changes from `sylikc/jpegview`
+
+| Commit | Summary |
 |---|---|
-| `c5df10f` | VS2026 (PlatformToolset v145) ビルド対応 |
-| `7ab814f` | HEIC 読み込み失敗時に WIC フォールバック追加（libheif 失敗→WIC 再試行） |
-| `1747389` | libheif v1.19.8、libavif v1.3.0、dav1d v1.5.1、libde265 v1.0.16 に更新 |
-| `c223b7b` | Release\|x64 で AVX2 命令セット有効化（AMD Ryzen 7 9700X 向け最適化） |
-| `42d271b` | VS2017 互換ソリューション・プロジェクトファイルを削除 |
-| `7a4388a` | .gitignore に CLAUDE.md と UpgradeLog.htm を追加 |
-| `90b4a75` | パフォーマンス最適化: スレッドプール上限 16 コア化、AlphaBlendBackground 整数演算化、AVX2 ISA 不整合修正 |
-| `6c5b2a7` | 物理コア数検出を CPUID から Windows API（GetLogicalProcessorInformation）に変更（AMD Ryzen 対応） |
-| `f6ed9c2` | INI・ドキュメントのコア数記述を修正 |
-| `f6ce1a8` | バージョン表記を fork 版に変更、Copyright に 2026 nikai を追加 |
-| `abc0fc1` | INI ファイルのコメントを日本語化 |
-| `35bc05d` | INI コメントの日本語化改善、デフォルト値変更（IniEditor→system、NavigateWithMouseWheel→true） |
-| `c97922f` | サードパーティライブラリ更新: libjpeg-turbo 3.1.3, libpng 1.6.54 (APNG パッチ対応), zlib 1.3.1.2, libwebp 1.6.0, libjxl 0.11.1, libheif 1.21.2, dav1d 1.5.3, LibRaw 0.22.0, lcms2 2.18（libpng、zlib、libwebp、lcms2 は submodule だけの更新で、同梱バイナリは古いままだった。現在の版は下表） |
-| `5715140` | パフォーマンス最適化: スレッド数拡大（16→64）、AVIF デコーダ最適化、mimalloc 統合 |
-| `d2da9ca` | HEIF デコーダのスレッド並列化追加: libheif の set_max_decoding_threads API で INI 設定の CPUCoresUsed を使用 |
-| `86f89af` | CPU コア数検出を論理コア数（ハイパースレッディング含む）に変更: ProcessorMask ビットカウントで論理プロセッサ数を自動検出 |
-| `497fec1` | Release\|x64 ビルド最適化設定統一: WICLoader PDB 無効化、JPEGView 最適化オプション追加（StringPooling, FunctionLevelLinking, IntrinsicFunctions, OptimizeReferences, EnableCOMDATFolding）|
-| `5a87d08` | mimalloc.lib を git 管理可能ディレクトリに配置: mimalloc\lib64 に配置、LibraryPath に追加してクリーンビルド対応 |
-| `90f725c` | Config ディレクトリに language と doc サブディレクトリを導入: strings_*.txt を language/ に、ドキュメントを doc/ に移動、パス参照修正、INI テンプレート CPUCoresUsed コメント更新 |
-| `` | SVG/SVGZ サポート追加（lunasvg ベース）: 画面サイズに合わせた高品質レンダリング、gzip 展開対応、日本語フォント自動埋め込み、最大 50MB（x64）/20MB（x86）のファイルサイズ制限 |
+| `c5df10f` | Visual Studio 2026 (`PlatformToolset` `v145`) build support |
+| `7ab814f` | WIC fallback on HEIC decode failure (`libheif` failure -> WIC retry) |
+| `1747389` | Updated `libheif` v1.19.8, `libavif` v1.3.0, `dav1d` v1.5.1, `libde265` v1.0.16 |
+| `c223b7b` | Enabled `/arch:AVX2` in `Release\|x64` |
+| `42d271b` | Removed legacy VS2017-compatible solution/project files |
+| `90b4a75` | Performance optimizations: raised thread pool cap, integer `AlphaBlendBackground`, fixed AVX2 ISA mismatch |
+| `6c5b2a7` | Replaced CPUID core detection with Windows `GetLogicalProcessorInformation` API (AMD Ryzen fix) |
+| `f6ce1a8` | Updated fork version strings and added `Copyright 2026 nikai` |
+| `c97922f` | Updated third-party submodules (`libpng`, `zlib`, `libwebp`, `lcms2` binary updates followed later; see table below) |
+| `5715140` | Expanded max threads (16 -> 64), AVIF decoder thread limit, `mimalloc` integration |
+| `d2da9ca` | Added HEIF decoder parallelization using `CPUCoresUsed` |
+| `86f89af` | Switched CPU core detection to logical core count (`ProcessorMask` bit count) |
+| `497fec1` | Unified `Release\|x64` optimizations (`StringPooling`, `FunctionLevelLinking`, `IntrinsicFunctions`, `OptimizeReferences`, `EnableCOMDATFolding`) and disabled `WICLoader` PDB |
+| `5a87d08` | Checked in `src/JPEGView/mimalloc/lib64/mimalloc.lib` for clean builds |
+| `90f725c` | Reorganized `Config/` into `Config/language/` and `Config/doc/` |
+| `1c20d8e` | Added SVG/SVGZ rendering support (`lunasvg` + `zlib`, max 50 MB x64 / 20 MB x86) |
+| `382b717` | Configurable bidirectional read-ahead caching (`ReadAheadBuffers`, 2..8, default 5) |
+| `5ce639d` | Fixed thread race conditions in AVIF/JXL/PNG/WebP decoders |
+| `0a2bee0` | Removed temporary PDF preview feature (PDFium) added earlier in Feb 2026 |
+| `255f105` | Fixed resource leaks, null dereferences, and UB (`new[]`/`delete[]` mismatch in `JXLWrapper`) |
+| `d677ab6` | Fixed `ParameterDB` sharing violation on concurrent launches |
+| `a56228f` | Migrated `stdext::hash_map` to `std::unordered_map` |
+| `e223627` | Updated bundled `brotli` in `libjxl` to `v1.2.1` (CVE-2026-111497) |
+| `878cd96` | Restored x64 `MAX_IMAGE_PIXELS` limit to 500M px (32-bit stride overflow guard) |
+| `9492cf2` | Disabled `<image>` elements in SVG (blocks SMB/NTLM leaks & `stb_image` CVEs) |
+| `e52a4fb` | Added EXIF thumbnail bounds checks |
+| `c0a780b` | Fixed invalid `longjmp` on PNG decode failure |
+| `beaec0e` | Disabled legacy `dcraw` fallback path for RAW |
+| `5afc5f8` | Updated `libheif` 1.23.7 and `libde265` 1.1.3 |
+| `0ca2189` | Updated `LibRaw` 0.22.3 |
+| `50f2860` | Rebuilt static `libwebp` at 1.6.0 |
 
-### サードパーティライブラリ バージョン比較
+### Third-Party Library Versions
 
-| ライブラリ | フォーク元 | 現在（同梱バイナリ） | 主な変更内容 |
+| Library | Upstream (`sylikc`) | Bundled Binary | Notes |
 |---|---|---|---|
-| **libjpeg-turbo** | 2.1.91 | **3.2.0** | メジャーバージョンアップ、パフォーマンス改善、TurboJPEG メモリリーク修正 |
-| **libpng-apng** | 1.6.40 | **1.6.40** | 未更新。submodule は 1.6.54 だが、1.6.54 と 1.6.58 は APNG パッチを当てて再ビルドすると APNG が読めなくなるため、同梱の静的 lib は 1.6.40 のまま |
-| **zlib** | 1.3 | **1.3** | 未更新（libpng と同じビルドで作る静的 lib のため）。submodule は 1.3.1.2。1.3.2 は libpng の VS プロジェクト（`Z_SOLO` 定義）でコンパイルできない |
-| **libwebp** | 1.3.2 | **1.6.0** | AVX2/SSE2 最適化追加。静的 lib を実際に再ビルド（それまで 1.3.2 のまま出荷） |
-| **libjxl** | 0.9-snapshot | **0.12.0** | CVE 4 件修正、デコード性能改善 |
-| **brotli**（libjxl 同梱） | 1.0.9 | **1.2.1** | CVE-2026-111497（復号時のバッファオーバーフロー）修正 |
-| **libheif** | 1.19.8 | **1.23.7** | CVE 修正多数（1.23.2〜1.23.3 で critical 3 件を含む）、1.23.4〜1.23.7 で advisory 多数修正（グリッドデコードのデッドロック、iref 再帰、unci 越境読み取りなど）、unci 読み込み高速化 |
-| **libde265** | 1.0.16 | **1.1.3** | CVE 8 件修正、x86 デコード約 8% 高速化、民生機 HEIF の VUI 不正値で SPS を拒否する回帰を修正、10bit 超 4:2:0 の未初期化ヒープ出力を修正 |
-| **libavif** | 1.3.0 | **1.4.2** | 堅牢性修正、16bit AVIF 対応 |
-| **dav1d** | 1.5.1 | **1.5.4** | マルチスレッドスケジューリング改善 |
-| **LibRaw** | 0.21.1 | **0.22.3** | DNG 1.7 対応追加、TALOS 報告 6 件修正、CVE-2026-88387 ほかハードニング修正 |
-| **lcms2** | 2.15 | **2.19.1** | セキュリティ修正含む、CMake ビルド対応 |
-| **lunasvg** | - | **（静的リンク）** | SVG レンダリングライブラリ（plutovg + zlib） |
+| **libjpeg-turbo** | 2.1.91 | **3.2.0** | Major upgrade, perf improvements, TurboJPEG leak fix |
+| **libpng-apng** | 1.6.40 | **1.6.40** | Retained intentionally. Submodule is 1.6.54, but APNG playback breaks when rebuilt with 1.6.54/1.6.58 APNG patches |
+| **zlib** | 1.3 | **1.3** | Retained alongside `libpng-apng`. Submodule is 1.3.1.2; 1.3.2 fails to compile with libpng's `Z_SOLO` VS project |
+| **libwebp** | 1.3.2 | **1.6.0** | AVX2/SSE2 optimizations; static lib rebuilt at 1.6.0 |
+| **libjxl** | 0.9-snapshot | **0.12.0** | 4 CVE fixes and decode perf improvements |
+| **brotli** (in `libjxl`) | 1.0.9 | **1.2.1** | Fixes CVE-2026-111497 (decoder buffer overflow) |
+| **libheif** | 1.19.8 | **1.23.7** | Numerous CVE/advisory fixes (incl. grid deadlock, `iref` recursion, `unci` OOB read) and faster `unci` loading |
+| **libde265** | 1.0.16 | **1.1.3** | 8 CVE fixes, ~8% faster x86 decode, VUI SPS regression fix, 10bit+ 4:2:0 uninitialized heap fix |
+| **libavif** | 1.3.0 | **1.4.2** | Robustness fixes, 16-bit AVIF support |
+| **dav1d** | 1.5.1 | **1.5.4** | Multithreaded scheduling improvements |
+| **LibRaw** | 0.21.1 | **0.22.3** | DNG 1.7 support, 6 TALOS fixes, CVE-2026-88387 and hardening |
+| **lcms2** | 2.15 | **2.19.1** | Security fixes, CMake build support |
+| **lunasvg** | - | **(static link)** | SVG renderer (`plutovg` + `zlib`) |
 
-## ビルド
+## Build
 
-- **IDE**: Visual Studio 2026
-- **PlatformToolset**: vcxproj は v143 固定。v143 を含まない VS2026 系（Build Tools 18 等）では `/p:PlatformToolset=v145` で上書きする（`stdext::hash_map` は `std::unordered_map` へ移行済みで v145 でもビルドできる）
-- **GHA ランナー**: `windows-2022` に固定（`windows-latest` は VS2026 のみで v143 を欠く。v145 でのリリースビルドを確認できれば `windows-latest` へ戻せる）
-- **ソリューション**: `src/JPEGView.sln`
-- **ビルド構成**: Release|x64（当 PC 向け）
-- **C++ 標準**: C++17
-- **CRT リンケージ**: `/MT`（静的リンク）、プリビルト DLL は `/MD`（動的リンク）
-- **命令セット**: Release|x64 で `/arch:AVX2` 有効
+- **Platform**: Windows 10/11 (x64) — Linux cannot natively compile the Win32/WTL/ATL binary.
+- **IDE**: Visual Studio 2022 or Visual Studio 2026.
+- **PlatformToolset**: `.vcxproj` files pin `v143`. On VS2026/Build Tools 18 without `v143`, pass `/p:PlatformToolset=v145` (`stdext::hash_map` is already migrated to `std::unordered_map`).
+- **GitHub Actions runner**: Pinned to `windows-2022` (because `windows-latest` ships VS2026 without `v143`; can move back once `v145` release builds are verified).
+- **Solution**: `src/JPEGView.sln`
+- **Target configuration**: `Release|x64`
+- **C++ standard**: C++17
+- **CRT linkage**: `/MT` (static) for main executable, `/MD` (dynamic) for prebuilt DLLs
+- **Instruction set**: `/arch:AVX2` enabled in `Release|x64`
 
-サードパーティライブラリの再ビルドが必要な場合は `extras/scripts/build-*.bat` を使用する。NASM、CMake、Python、meson、ninja が必要。
+To rebuild third-party libraries, use `extras/scripts/build-*.bat` (requires NASM, CMake, Python, meson, ninja, and Visual Studio).
 
-**libjxl を再ビルドする前に、同梱の brotli を `v1.2.1` へ checkout すること。** libjxl `v0.12.0` の submodule 定義は brotli `v1.2.0`（CVE-2026-111497 の影響を受けるバージョン）を指すため、`git submodule update --recursive` を実行すると brotli が影響を受けるバージョンに戻る。`build-libjxl.bat` は brotli のバージョンを切り替えない。
+**Important — `brotli` before rebuilding `libjxl`**: `libjxl v0.12.0` pins `brotli v1.2.0`, which is vulnerable to CVE-2026-111497. Running `git submodule update --recursive` reverts `brotli` to `v1.2.0`, and `build-libjxl.bat` does not switch it. Always check out `v1.2.1` first:
 
 ```bash
 git -C extras/third_party/libjxl/third_party/brotli fetch origin tag v1.2.1 --no-tags
 git -C extras/third_party/libjxl/third_party/brotli checkout v1.2.1
 ```
 
-この checkout で親リポジトリの libjxl submodule に変更が出るが、libjxl submodule は上流 libjxl のコミットを指し brotli の変更を記録できないため、コミットしない（コミットするのは再ビルドした DLL だけ）。
+Do not commit the resulting dirty `libjxl` submodule pointer; only commit the rebuilt DLLs.
 
-**重要**: ビルドコマンドは**必ずソリューションファイル（`src/JPEGView.sln`）を指定**すること。プロジェクトファイル（`src/JPEGView/JPEGView.vcxproj`）を直接ビルドすると、`$(SolutionDir)` マクロが正しく展開されず、ポストビルドイベントで「指定されたパスが見つかりません」エラーが発生する。
+**Always build via the solution file (`src/JPEGView.sln`)**. Building `src/JPEGView/JPEGView.vcxproj` directly leaves `$(SolutionDir)` unset and breaks the post-build event.
 
-正しいビルドコマンド例（v143 が入った VS では `/p:PlatformToolset=v145` を省略できる）:
+Example build command (omit `/p:PlatformToolset=v145` when `v143` is installed):
 ```pwsh
 pwsh -Command "Enable-VSDev; msbuild src/JPEGView.sln /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v145 /t:Rebuild /m:8 /v:minimal /nologo"
 ```
 
-### タスクランナー（go-task）
+### Task Runner (`go-task`)
 
-`Taskfile.yml` で頻出オペレーションをタスクとして定義している。
+Common commands are defined in `Taskfile.yml`:
 
 ```bash
-task clean                                    # ビルド出力と中間ファイルを削除
-task build                                    # Release|x64 リビルド
-task release VERSION=1.3.46.0-20260215.1      # フルリリース（release.ps1 を実行）
+task clean                                    # Remove build outputs and intermediate files
+task build                                    # Rebuild Release|x64
+task release VERSION=1.3.46.0-20260215.1      # Run release.ps1
 ```
 
-### mimalloc 統合
+### `mimalloc` Integration
 
-JPEGView は mimalloc メモリアロケータを使用してメモリ割り当てを最適化している。
+JPEGView links `mimalloc` statically to reduce allocator overhead and multi-threaded contention.
 
-#### mimalloc のビルド手順
+#### Rebuilding `mimalloc`
 
-1. **リポジトリのクローン**
-   ```bash
-   cd D:\project-tmp
-   git clone https://github.com/microsoft/mimalloc.git
-   cd mimalloc
-   ```
-
-2. **CMakeSettings.json の編集**
-
-   `CMakeSettings.json` に以下の x64-Release 構成を追加:
+1. Clone `https://github.com/microsoft/mimalloc.git`.
+2. Configure an `x64-Release` Ninja build with:
    ```json
    {
      "name": "x64-Release",
@@ -115,198 +127,104 @@ JPEGView は mimalloc メモリアロケータを使用してメモリ割り当�
      "ctestCommandArgs": ""
    }
    ```
+   - `MI_OVERRIDE=ON`: overrides `malloc`/`free`/`new`/`delete`
+   - `MI_BUILD_SHARED=OFF`: static library
+   - `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`: matches `/MT`
+3. Build in Visual Studio (`out/build/x64-Release/mimalloc.lib`, ~811 KB).
+4. Copy `mimalloc.lib` into `src/JPEGView/mimalloc/lib64/`.
 
-   重要なオプション:
-   - `MI_OVERRIDE=ON`: malloc/free/new/delete を override
-   - `MI_BUILD_SHARED=OFF`: 静的ライブラリとしてビルド
-   - `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`: `/MT` で静的 CRT リンク
+#### Project Configuration (Already Applied in `Release|x64`)
 
-3. **Visual Studio 2026 でビルド**
+- **AdditionalDependencies**: `mimalloc.lib;...` (listed first)
+- **AdditionalOptions**: `/INCLUDE:mi_version` (ensures allocator overrides link in)
 
-   VS2026 で `mimalloc` フォルダを開き、x64-Release 構成を選択してビルド。
+## Architecture
 
-   出力: `out/build/x64-Release/mimalloc.lib` (約 811KB)
+### Projects
 
-4. **ライブラリのコピー**
-   ```bash
-   cp D:/project-tmp/mimalloc/out/build/x64-Release/mimalloc.lib \
-      src/JPEGView/mimalloc/lib64/
-   ```
-
-#### JPEGView への統合（完了済み）
-
-`src/JPEGView/JPEGView.vcxproj` の Release|x64 構成に以下が追加済み:
-
-- **AdditionalDependencies**: `mimalloc.lib;...`（先頭に追加）
-- **AdditionalOptions**: `/INCLUDE:mi_version`（override 機能を有効化）
-
-リンカーは `bin\x64\$(Configuration)` ディレクトリから mimalloc.lib を検索する。
-
-## アーキテクチャ
-
-### プロジェクト構成
-
-| プロジェクト | 出力 | 役割 |
+| Project | Output | Purpose |
 |---|---|---|
-| JPEGView | EXE | メインアプリケーション（画像ビューア） |
-| WICLoader | DLL (delay-load) | Windows Imaging Component 経由のフォールバックデコーダ |
+| `JPEGView` | EXE | Main image viewer application |
+| `WICLoader` | DLL (delay-load) | Fallback decoder via Windows Imaging Component |
 
-### 画像読み込みパイプライン
+### Image Loading Pipeline
 
 ```
-ユーザがファイルを開く
-  → FileList（ディレクトリ列挙）
-  → JPEGProvider（キャッシュ管理 + 先読み）
-  → ImageLoadThread（非同期ワーカースレッド）
-  → GetImageFormat()：マジックバイトで形式判定
-  → ProcessRead*Request()：形式別デコード関数にディスパッチ
-  → CJPEGImage 生成（生ピクセル + EXIF メタデータ）
-  → WM_IMAGE_LOAD_COMPLETED → MainDlg に通知
-  → GetDIB()：表示時にオンデマンドで画像処理（SIMD 最適化）
+User opens file
+  -> FileList (directory enumeration)
+  -> JPEGProvider (cache management + read-ahead)
+  -> ImageLoadThread (async worker thread)
+  -> GetImageFormat() (magic-byte detection)
+  -> ProcessRead*Request() (format-specific decoder dispatch)
+  -> CJPEGImage (raw pixels + EXIF metadata)
+  -> WM_IMAGE_LOAD_COMPLETED -> MainDlg
+  -> GetDIB() (on-demand SIMD processing for display)
 ```
 
-### 形式別デコーダ（Format Wrappers）
+### Format Wrappers
 
-各形式は専用ラッパーで分離されている。プリビルト DLL は delay-load で必要時のみロードされる。
+Prebuilt external DLLs are delay-loaded only when needed.
 
-| ラッパー | ライブラリ | 対応形式 | delay-load |
+| Wrapper | Library | Formats | Delay-load |
 |---|---|---|---|
-| TJPEGWrapper | libjpeg-turbo | JPEG | No（静的リンク） |
-| PNGWrapper | libpng-apng | PNG, APNG | No（静的リンク） |
-| WEBPWrapper | libwebp | WebP | No（静的リンク） |
-| JXLWrapper | libjxl | JPEG XL | Yes |
-| HEIFWrapper | libheif + libde265 | HEIF/HEIC | Yes |
-| AVIFWrapper | libavif + dav1d | AVIF | Yes |
-| RAWWrapper | LibRaw | Camera RAW | Yes |
-| SvgReader | lunasvg + zlib | SVG, SVGZ | No（静的リンク） |
-| PsdReader | 独自実装 | PSD/PSB | No |
-| ReaderBMP/TGA | 独自実装 | BMP, TGA | No |
+| `TJPEGWrapper` | libjpeg-turbo | JPEG | No (static) |
+| `PNGWrapper` | libpng-apng | PNG, APNG | No (static) |
+| `WEBPWrapper` | libwebp | WebP | No (static) |
+| `JXLWrapper` | libjxl | JPEG XL | Yes |
+| `HEIFWrapper` | libheif + libde265 | HEIF/HEIC | Yes |
+| `AVIFWrapper` | libavif + dav1d | AVIF | Yes |
+| `RAWWrapper` | LibRaw | Camera RAW | Yes |
+| `SvgReader` (`SVGWrapper`) | lunasvg + zlib | SVG, SVGZ | No (static) |
+| `PsdReader` | Built-in | PSD/PSB | No |
+| `ReaderBMP` / `ReaderTGA` | Built-in | BMP, TGA | No |
 
-### フォールバックチェーン
+### Fallback Chains
 
-デコード失敗時のフォールバック先:
+- **HEIF**: `libheif` -> **WIC** (`ProcessReadWICRequest`)
+- **AVIF**: `libavif` -> `libheif` -> WIC
+- **JPEG**: TurboJPEG -> GDI+
+- **BMP**: `CReaderBMP` -> GDI+
+- **Others**: GDI+
 
-- **HEIF**: libheif → **WIC**（`ProcessReadWICRequest`）
-- **AVIF**: libavif → libheif → WIC
-- **JPEG**: TurboJpeg → GDI+
-- **BMP**: CReaderBMP → GDI+
-- **その他**: GDI+
+### Key Files
 
-### 主要コンポーネント
-
-| ファイル | 役割 |
+| File | Purpose |
 |---|---|
-| `JPEGView.cpp` | エントリポイント、コマンドライン解析、単一インスタンス制御 |
-| `MainDlg.cpp/h` | メインウィンドウ（WTL ベース）、メッセージルーティング |
-| `JPEGProvider.cpp/h` | 画像キャッシュ（LRU）と非同期読み込みオーケストレーション |
-| `ImageLoadThread.cpp/h` | 非同期画像読み込みスレッド、形式判定とディスパッチ |
-| `JPEGImage.cpp/h` | デコード済み画像の中核クラス（ピクセルデータ + メタデータ） |
-| `BasicProcessing.cpp/h` | SIMD 最適化ピクセル処理（SSE2/AVX2） |
-| `SettingsProvider.cpp/h` | INI ファイル設定管理 |
-| `FileList.cpp/h` | ディレクトリファイル列挙・ソート |
+| `JPEGView.cpp` | Entry point, CLI parsing, single-instance handling |
+| `MainDlg.cpp/h` | Main WTL window and message routing |
+| `JPEGProvider.cpp/h` | LRU image cache and async read-ahead orchestration |
+| `ImageLoadThread.cpp/h` | Async decoding thread, format detection, and dispatch |
+| `JPEGImage.cpp/h` | Decoded image representation (pixels + metadata) |
+| `BasicProcessing.cpp/h` | SIMD pixel processing (SSE2/AVX2) |
+| `SettingsProvider.cpp/h` | INI configuration loader |
+| `FileList.cpp/h` | Directory enumeration and sorting |
 
-### UI フレームワーク
+### UI Framework
 
-Windows Template Library (WTL) ベース。`Panel` / `PanelMgr` による UI パネル管理システムで、画像処理・回転・クロップ・傾き補正等のパネルを制御する。
+Built on Windows Template Library (WTL). UI panels (processing, rotation, crop, perspective correction, etc.) are managed via `Panel` / `PanelMgr`.
 
-### スレッドモデル
+### Threading Model
 
-- `ImageLoadThread`（`CWorkThread` 派生）で非同期画像読み込み
-- `ProcessingThreadPool` で物理コア数分の並列画像処理（上限 64、INI で設定可能）
-- AVIF デコーダのスレッド数も INI 設定値を使用（`CPUCoresUsed`）
-- HEIF デコーダのタイル並列数も INI 設定値を使用（`CPUCoresUsed`。C++ ラッパから消えた設定 API を C API `heif_context_set_max_decoding_threads` で呼ぶ）
-- アルファブレンド処理の並列化（WebP/PNG/JXL/AVIF/HEIF/QOI 共通の `AlphaBlendBackgroundParallel`、10 万ピクセル以上で最大 8 スレッド）
-- 先読みバッファリング（INI 設定 `ReadAheadBuffers` で 2～8 バッファ、デフォルト 5）
+- `ImageLoadThread` (derived from `CWorkThread`): async image loading.
+- `ProcessingThreadPool`: parallel image processing using logical core count (configurable via `CPUCoresUsed`, 1..64, 0 = auto-detect logical cores).
+- AVIF decoder thread count follows `CPUCoresUsed`.
+- HEIF decoder max decoding threads follows `CPUCoresUsed` via the C API `heif_context_set_max_decoding_threads`.
+- Parallel alpha blending (`AlphaBlendBackgroundParallel`, shared across WebP/PNG/JXL/AVIF/HEIF/QOI, up to 8 threads for >= 100k pixels).
+- Bidirectional read-ahead buffering (`ReadAheadBuffers`, 2..8, default 5).
 
-### パフォーマンス最適化
+### Performance Optimization Layers
 
-JPEGView の高速表示は以下 6 層の最適化技術の組み合わせで実現されている。
+1. **SIMD (`BasicProcessing.cpp`, `ApplyFilterAVX.cpp`)**: SSE2 (8 px) / AVX2 (16 px) convolution filters, 14-bit fixed-point arithmetic, 32x32 block rotation, combined Y-direction filtering for downsampling (`SampleDown_HQ_SIMD`).
+2. **Multithreading (`ProcessingThreadPool.cpp`, `AVIFWrapper.cpp`)**: Horizontal strip splitting aligned to 16 px (AVX2) / 8 px (SSE), using logical cores up to 64, single-threaded below 100k pixels or height <= 12, strip caps sized for L2/L3 cache locality.
+3. **Bidirectional Read-Ahead (`JPEGProvider.cpp`)**: Splits free buffers 75% forward / 25% backward (`FORWARD` / `BACKWARD`; `TOGGLE` skips bidirectional read-ahead and drops cache for fast A/B switching), pre-running decode + resize/processing on background threads.
+4. **Async Loading (`ImageLoadThread.cpp`)**: Magic-byte format detection and `WM_IMAGE_LOAD_COMPLETED` notifications (or `WaitForSingleObject` blocking when required).
+5. **LRU Cache (`JPEGProvider.cpp`)**: Timestamp-based eviction reserving one slot for read-ahead, plus `FreeAllPossibleMemory()` retry on OOM.
+6. **On-Demand `GetDIB()` (`JPEGImage.cpp`)**: Two-level cache (`m_pDIBPixels` resampled, `m_pDIBPixelsLUTProcessed` LUT-applied). Priority: cache hit -> incremental pan (`ResampleWithPan`) -> LUT-only reapply -> full SIMD resample.
 
-#### 1. SIMD 最適化（SSE2/AVX2）
+All layers work on top of `mimalloc` to minimize allocation and locking overhead across threads.
 
-**対象ファイル**: `BasicProcessing.cpp`, `ApplyFilterAVX.cpp`
+## Third-Party Libraries & Config
 
-- **畳み込みフィルタ**: SSE2 で 8 ピクセル、AVX2 で 16 ピクセルを同時処理
-- **固定小数点演算**: 14bit 精度の整数演算で浮動小数点を回避
-- **32×32 ブロック回転**: キャッシュヒット率を最大化するブロック単位処理
-- **リサイズ + 90 度回転**: X/Y 両方向を同じ Y 方向ループで処理し SIMD を最大活用
-
-高品質リサンプリング (`SampleDown_HQ_SIMD`) は以下の 4 ステップ:
-1. RGB DIB → `CXMMImage` (チャネル分離 + 16bit int 変換)
-2. Y 方向フィルタリング (`ApplyFilter_AVX` で 16 ピクセル並列)
-3. 90 度回転 (`Rotate()` ブロック単位)
-4. X 方向フィルタリング (= 回転後の Y 方向) + 回転して DIB に戻す
-
-#### 2. マルチスレッド並列処理
-
-**対象ファイル**: `ProcessingThreadPool.cpp`, `AVIFWrapper.cpp`
-
-- **ストリップ分割**: 画像を水平ストリップに分割し、物理コア数 - 1 のワーカースレッド + 呼び出し元スレッドで並列処理
-- **スレッド数上限**: INI 設定 `CPUCoresUsed` で最大 64 まで設定可能（デフォルト: 自動検出された物理コア数）
-- **AVIF デコーダ並列化**: libavif/dav1d のデコードスレッド数も INI 設定値を使用（従来はハードコード 256）
-- **最小ピクセル閾値**: 10 万ピクセル未満または高さ 12 以下はシングルスレッド（オーバーヘッド回避）
-- **キャッシュ最適化**: ストリップあたり最大 10 万ピクセルに制限し、L2/L3 キャッシュに収まるサイズを維持
-- **アラインメント**: AVX2 は 16 ピクセル境界、SSE は 8 ピクセル境界でストリップ高を調整
-
-並列化対象: HQ リサイズ、LDC、ガウスフィルタ、アンシャープマスク、HQ 回転、台形補正、AVIF デコード、透過形式のアルファブレンド
-
-#### 3. 先読みバッファリング
-
-**対象ファイル**: `JPEGProvider.cpp`
-
-- **設定可能なバッファ数**: INI 設定 `ReadAheadBuffers`（2～8、デフォルト 5）で先読みバッファ数を動的に制御
-- **双方向先読み**: 空きバッファを進行方向 75%・逆方向 25% に配分し、方向転換時の応答性を向上
-- **方向制御**: FORWARD（次の画像）/BACKWARD（前の画像）/TOGGLE（2 画像間切り替え）で先読み方向を制御
-- **バンドル先読み**: `StartNewRequestBundle()` で次/前の複数画像を一括で非同期ロード開始
-- **事前処理**: 先読みスレッド上でデコードだけでなくリサイズ+画像処理まで実行し、表示用 DIB を準備完了状態にする
-- **キャッシュ保持**: 方向転換時も先読みキャッシュを保持（TOGGLE は例外的に全破棄して高速切り替え）
-
-#### 4. 非同期画像読み込み
-
-**対象ファイル**: `ImageLoadThread.cpp`
-
-- **非同期キュー**: `ProcessAsync()` でリクエストを非同期キューに投入、ワーカースレッドで処理
-- **マジックバイト判定**: 最初の 16 バイトで画像フォーマットを判定（拡張子に依存しない）
-- **完了通知**: `WM_IMAGE_LOAD_COMPLETED` メッセージポストまたは `WaitForSingleObject` でブロック待機
-
-#### 5. LRU キャッシュ
-
-**対象ファイル**: `JPEGProvider.cpp`
-
-- **タイムスタンプ管理**: 各画像アクセスごとにタイムスタンプを付与
-- **LRU 除去**: `RemoveUnusedImages()` でタイムスタンプ最古の未使用画像から除去
-- **バッファ数管理**: 先読み用に 1 バッファ分は常に空ける
-- **OOM 対策**: メモリ不足時は `FreeAllPossibleMemory()` で全キャッシュを解放して再試行
-
-#### 6. GetDIB() オンデマンド処理
-
-**対象ファイル**: `JPEGImage.cpp`
-
-- **2 段階キャッシュ**: `m_pDIBPixels`（リサンプリング済み）と `m_pDIBPixelsLUTProcessed`（LUT 適用済み）
-- **パラメータ変更検出**: 幾何パラメータ（サイズ、オフセット、回転）と画像処理パラメータ（シャープネス等）の変更を検出
-- **LUT のみ再適用**: コントラスト/ガンマ/彩度のみ変更された場合は LUT テーブル参照のみ再適用（リサンプリングの数十倍高速）
-- **パンニング最適化**: スクロール時は既存 DIB の再利用可能部分をコピーし、新規表示領域のみリサンプリング
-
-**処理の優先順位**:
-1. キャッシュヒット → 即返却
-2. パンのみ → `ResampleWithPan()` で差分リサンプリング
-3. LUT のみ変更 → `ApplyCorrectionLUTandLDC()` のみ再適用
-4. 全て無効化 → `Resample()` でフルリサンプリング (SIMD+並列処理)
-
-#### 最適化の連携
-
-これら 6 層の最適化が連携することで、大画像でもスムーズな表示切り替えとリアルタイムのパン/ズーム/色調調整を実現している。特に先読み+非同期処理+事前 GetDIB により、次の画像に切り替えた瞬間に既にリサイズ済み DIB が準備完了しているという点が高速表示の核心だ。
-
-さらに、**mimalloc メモリアロケータ**の統合により、頻繁なメモリ割り当て・解放（画像バッファ、SIMD 処理用一時バッファ等）のオーバーヘッドが削減され、マルチスレッド環境でのメモリアロケーション競合も最小化されている。
-
-## サードパーティライブラリ
-
-プリビルト DLL は `src/JPEGView/lib*` ディレクトリに格納。ソースは `extras/third_party/` に git submodule として管理。
-
-ビルドスクリプトは `extras/scripts/build-*.bat`（要: NASM, CMake, Python, meson, ninja, VS）。
-
-## 設定
-
-- **設定ファイル**: `JPEGView.ini`（ポータブルまたはシステムディレクトリ）
-- **キーマップ**: `KeyMap.txt`
-- **ローカライズ**: 28 言語対応（`strings_*.txt`）
+- Prebuilt DLLs live under `src/JPEGView/lib*`; sources are tracked as git submodules under `extras/third_party/`.
+- Rebuild scripts live in `extras/scripts/build-*.bat`.
+- Config files: `src/JPEGView/Config/JPEGView.ini` (global, English comments), `src/JPEGView/Config/JPEGView.ini.tpl` (user template, English comments), `src/JPEGView/Config/doc/JPEGView.ja.ini` (Japanese-commented reference), `KeyMap.txt.default`, and 28 UI translations in `src/JPEGView/Config/language/strings_*.txt`.

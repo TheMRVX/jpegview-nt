@@ -65,7 +65,7 @@ static const double GAMMA_FACTOR = 1.02; // multiplicator for gamma value
 static const double CONTRAST_INC = 0.03; // increment for contrast value
 static const double SHARPEN_INC = 0.05; // increment for sharpen value
 static const double LDC_INC = 0.1; // increment for LDC (lighten shadows and darken highlights)
-// 先読みスレッド数とバッファ数は INI の ReadAheadBuffers から動的に決定する
+// Read-ahead thread and buffer counts are determined dynamically from INI ReadAheadBuffers (ReadAheadBuffers から動的決定)
 static const int ZOOM_TIMEOUT = 200; // refinement done after this many milliseconds
 static const int ZOOM_TEXT_TIMEOUT = 1000; // zoom label disappears after this many milliseconds
 

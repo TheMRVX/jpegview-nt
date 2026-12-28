@@ -250,8 +250,8 @@ void* JxlReader::ReadImage(int& width,
 
 void JxlReader::DeleteCache() {
 	s_jxlLock.Lock();
-	// cache.data は ImageLoadThread::ProcessReadJXLRequest で new char[] により確保された
-	// バッファを参照している。new[]/free のミスマッチは UB のため delete[] で解放する。
+	// cache.data is allocated with new char[] in ImageLoadThread::ProcessReadJXLRequest (new char[] で確保).
+	// Release with delete[] to avoid UB from new[]/free mismatch (new[]/free ミスマッチ回避のため delete[]).
 	delete[] (char*)cache.data;
 	ICCProfileTransform::DeleteTransform(cache.transform);
 	// Setting the decoder and runner to 0 (NULL) will automatically destroy them

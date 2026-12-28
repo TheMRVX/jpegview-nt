@@ -485,24 +485,24 @@ void CImageLoadThread::DeleteCachedAvifDecoder() {
 #endif
 }
 
-// AABBGGRR ピクセル列のアルファ値を背景色へ乗算する
-// 10 万ピクセル以上は最大 8 スレッドのストリップ分割で並列処理する
+// Alpha-blend an AABBGGRR pixel array against a background color (AABBGGRR ピクセル列のアルファ値を背景色へ乗算する)
+// Process images >= 100k pixels in parallel strips using up to 8 threads (10 万ピクセル以上は最大 8 スレッドで並列処理)
 static void AlphaBlendBackgroundParallel(uint32* pImage32, int nTotalPixels) {
 	COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
 
-	// ピクセル数が少ない場合はシングルスレッド処理
-	const int MIN_PIXELS_FOR_PARALLEL = 100000; // 10 万ピクセル未満はシングルスレッド
+	// Use single-threaded path for small images (ピクセル数が少ない場合はシングルスレッド処理)
+	const int MIN_PIXELS_FOR_PARALLEL = 100000; // Single-threaded below 100k pixels (10 万ピクセル未満はシングルスレッド)
 	if (nTotalPixels < MIN_PIXELS_FOR_PARALLEL) {
 		for (int i = 0; i < nTotalPixels; i++)
 			pImage32[i] = Helpers::AlphaBlendBackground(pImage32[i], bgColor);
 		return;
 	}
 
-	// マルチスレッド並列処理
+	// Multi-threaded parallel processing (マルチスレッド並列処理)
 	int nNumCores = CSettingsProvider::This().NumberOfCoresToUse();
-	int nThreads = min(nNumCores, 8); // 最大 8 スレッド
+	int nThreads = min(nNumCores, 8); // Cap at 8 threads (最大 8 スレッド)
 
-	// ストリップ分割（各スレッドが処理するピクセル範囲）
+	// Partition pixel range into strips across worker threads (ストリップ分割)
 	int nPixelsPerThread = (nTotalPixels + nThreads - 1) / nThreads;
 
 	std::vector<std::thread> threads;
@@ -518,13 +518,13 @@ static void AlphaBlendBackgroundParallel(uint32* pImage32, int nTotalPixels) {
 		});
 	}
 
-	// 全スレッドの完了を待機
+	// Wait for all worker threads to finish (全スレッドの完了を待機)
 	for (auto& th : threads) {
 		th.join();
 	}
 }
 
-// 診断トレースログ（%TEMP%\jpegview-nt-trace.log に追記）
+// Diagnostic trace log appended to %TEMP%\jpegview-nt-trace.log (診断トレースログ)
 static void TraceLog(const char* fmt, ...) {
 	char msg[512];
 	va_list args;
@@ -892,10 +892,10 @@ void CImageLoadThread::ProcessReadJXLRequest(CRequest* request) {
 	SetErrorMode(nPrevErrorMode);
 	if (!bUseCachedDecoder) {
 		::CloseHandle(hFile);
-		// pBuffer は JxlReader 内部の静的 cache.data に共有保持される。
-		// ここで delete[] するとアニメーション JXL の次フレーム要求時にダングリングポインタを参照、
-		// または DeleteCachedJxlDecoder() の free(cache.data) で二重解放となる。
-		// 解放は DeleteCachedJxlDecoder() に一元化される。
+		// pBuffer is shared with JxlReader's internal static cache.data (静的 cache.data に共有保持される).
+		// Calling delete[] here would dangle on subsequent animated JXL frame requests (次フレームでダングリング参照),
+		// or double-free inside DeleteCachedJxlDecoder() (二重解放の原因となる).
+		// Deallocation is centralized in DeleteCachedJxlDecoder() (解放は一元化される).
 		// delete[] pBuffer;
 	}
 }
@@ -1035,7 +1035,7 @@ void CImageLoadThread::ProcessReadHEIFRequest(CRequest* request) {
 	::CloseHandle(hFile);
 	delete[] pBuffer;
 
-	// libheif デコード失敗時、WIC 経由で再試行
+	// Fall back to WIC if libheif decoding fails (libheif デコード失敗時、WIC 経由で再試行)
 	if (bFallbackToWIC) {
 		ProcessReadWICRequest(request);
 		if (request->Image == NULL && bDllLoadFailure) {
@@ -1178,7 +1178,7 @@ void CImageLoadThread::ProcessReadSVGRequest(CRequest* request) {
 		if (nFileSize > MAX_SVG_FILE_SIZE) {
 			request->OutOfMemory = true;
 		} else {
-			// ファイル全体をメモリに読み込む
+			// Read entire file into memory (ファイル全体をメモリに読み込む)
 			unsigned char* fileBuffer = new unsigned char[(size_t)nFileSize];
 			DWORD bytesRead = 0;
 			if (!::ReadFile(hFile, fileBuffer, (DWORD)nFileSize, &bytesRead, NULL) || bytesRead != nFileSize) {
