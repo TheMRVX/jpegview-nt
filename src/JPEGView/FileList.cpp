@@ -327,6 +327,14 @@ CFileList::CFileList(const CString & sInitialFile, CDirectoryWatcher & directory
 	m_bWrapAroundFolder = bWrapAroundFolder;
 	CString sNormalized = sInitialFile;
 	sNormalized.Replace(_T('/'), _T('\\'));
+	DWORD dwAttrs = ::GetFileAttributes(sNormalized);
+	bool bIsDirectory = (dwAttrs != INVALID_FILE_ATTRIBUTES) && ((dwAttrs & FILE_ATTRIBUTE_DIRECTORY) != 0);
+	if (bIsDirectory && !sNormalized.IsEmpty() && sNormalized[sNormalized.GetLength() - 1] != _T('\\')) {
+		sNormalized += _T('\\');
+	}
+	while (sNormalized.GetLength() > 3 && sNormalized[sNormalized.GetLength() - 1] == _T('\\') && sNormalized[sNormalized.GetLength() - 2] == _T('\\')) {
+		sNormalized = sNormalized.Left(sNormalized.GetLength() - 1);
+	}
 	m_sInitialFile = sNormalized;
 	m_nLevel = nLevel;
 	m_next = m_prev = NULL;
@@ -340,8 +348,6 @@ CFileList::CFileList(const CString & sInitialFile, CDirectoryWatcher & directory
 	int nPos = sNormalized.ReverseFind(_T('\\'));
 	m_sDirectory = (nPos > 0) ? sNormalized.Left(nPos) : _T(""); // the backslash is stripped away!
 	nPos = sNormalized.ReverseFind(_T('.'));
-	DWORD dwAttrs = ::GetFileAttributes(sNormalized);
-	bool bIsDirectory = (dwAttrs != INVALID_FILE_ATTRIBUTES) && ((dwAttrs & FILE_ATTRIBUTE_DIRECTORY) != 0);
 	CString sExtensionInitialFile = (nPos > 0) ? sNormalized.Right(sNormalized.GetLength()-nPos-1) : _T("");
 	sExtensionInitialFile.MakeLower();
 
@@ -362,16 +368,21 @@ CFileList::CFileList(const CString & sInitialFile, CDirectoryWatcher & directory
 	}
 
 	if (!m_bIsSlideShowList) {
+		bool bSeededAsync = false;
 		if (bImageFile && m_hNotifyWnd != NULL) {
 			// Fast path: seed with the opened file so frame 1 displays immediately,
 			// then enumerate the remaining folder contents on a worker thread.
 			Helpers::CLongFindFile fileFind;
-			if (fileFind.FindFile(sNormalized)) {
+			if (fileFind.FindFile(sNormalized) && !fileFind.IsDirectory()) {
 				AddToFileList(m_fileList, fileFind, NULL);
+				m_iter = m_iterStart = m_fileList.begin();
+				CString sSeedName = (m_iter != m_fileList.end()) ? m_iter->GetName() : sNormalized;
+				StartAsyncScan(sSeedName);
+				bSeededAsync = true;
 			}
-			m_iter = m_iterStart = m_fileList.begin();
-			CString sSeedName = (m_iter != m_fileList.end()) ? m_iter->GetName() : sNormalized;
-			StartAsyncScan(sSeedName);
+		}
+		if (bSeededAsync) {
+			// already seeded and scanning asynchronously
 		} else if (bImageFile || bIsDirectory) {
 			FindFiles();
 			m_iter = FindFile(sNormalized);
@@ -978,6 +989,9 @@ CFileList* CFileList::WrapToNextImage() {
 		assert(sm_eMode != Helpers::NM_LoopDirectory);
 		return m_next;
 	}
+	if (m_sDirectory.IsEmpty()) {
+		return NULL;
+	}
 
 	if (sm_eMode == Helpers::NM_LoopDirectory) {
 		return NULL;
@@ -1040,7 +1054,7 @@ CFileList* CFileList::FindFileRecursively(const CString& sDirectory, const CStri
 										  bool bSearchThisFolder, int nLevel, int nRecursion,
 										  std::unordered_set<std::wstring>& visitedDirs) {
 	const int MAX_SUBFOLDER_DEPTH = 64;
-	if (nLevel < 0 || nLevel > MAX_SUBFOLDER_DEPTH || nRecursion > MAX_SUBFOLDER_DEPTH) {
+	if (sDirectory.IsEmpty() || nLevel < 0 || nLevel > MAX_SUBFOLDER_DEPTH || nRecursion > MAX_SUBFOLDER_DEPTH) {
 		return NULL;
 	}
 	if (bSearchThisFolder) {

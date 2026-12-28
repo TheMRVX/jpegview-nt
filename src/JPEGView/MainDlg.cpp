@@ -378,7 +378,7 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 		(m_eForcedSorting == Helpers::FS_Undefined) ? sp.Sorting() : m_eForcedSorting, sp.IsSortedAscending(), sp.WrapAroundFolder(),
 		0, m_eForcedSorting != Helpers::FS_Undefined, true, m_hWnd);
 	m_pFileList->SetNavigationMode(sp.Navigation());
-	if (m_pFileList->Current() == NULL && m_pFileList->GetNavigationMode() == Helpers::NM_LoopSubDirectories) {
+	if (!m_sStartupFile.IsEmpty() && m_pFileList->Current() == NULL && m_pFileList->GetNavigationMode() == Helpers::NM_LoopSubDirectories) {
 		CFileList* pSub = m_pFileList->Next();
 		if (pSub != m_pFileList && pSub->Current() != NULL) {
 			m_pFileList = pSub;
@@ -2175,12 +2175,14 @@ void CMainDlg::OpenFile(LPCTSTR sFileName, bool bAfterStartup) {
 	// recreate file list based on image opened
 	Helpers::ESorting eOldSorting = m_pFileList->GetSorting();
 	bool oOldAscending = m_pFileList->IsSortedAscending();
+	bool bWasSlideShow = m_pFileList->IsSlideShowList();
+	Helpers::ENavigationMode eOldNav = m_pFileList->GetNavigationMode();
 	delete m_pFileList;
 	m_sStartupFile = sFileName;
 	m_pFileList = new CFileList(m_sStartupFile, *m_pDirectoryWatcher, eOldSorting, oOldAscending, CSettingsProvider::This().WrapAroundFolder(),
 		0, false, true, m_hWnd);
-	m_pFileList->SetNavigationMode(CSettingsProvider::This().Navigation());
-	if (m_pFileList->Current() == NULL && m_pFileList->GetNavigationMode() == Helpers::NM_LoopSubDirectories) {
+	m_pFileList->SetNavigationMode(bWasSlideShow ? CSettingsProvider::This().Navigation() : eOldNav);
+	if (!m_sStartupFile.IsEmpty() && m_pFileList->Current() == NULL && m_pFileList->GetNavigationMode() == Helpers::NM_LoopSubDirectories) {
 		CFileList* pSub = m_pFileList->Next();
 		if (pSub != m_pFileList && pSub->Current() != NULL) {
 			m_pFileList = pSub;
