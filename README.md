@@ -1,4 +1,5 @@
 # JPEGView-nt
+
 [![English](https://img.shields.io/badge/lang-English-blue)](README.md)
 [![日本語](https://img.shields.io/badge/lang-日本語-red)](README.ja.md)
 [![Release](https://img.shields.io/github/v/release/TheMRVX/jpegview-nt)](https://github.com/TheMRVX/jpegview-nt/releases/latest)
@@ -106,6 +107,17 @@ Key bindings are changed in `KeyMap.txt`, located in the same folder.
 - The executable is not code-signed, so SmartScreen shows a warning on first launch
 - Photos and other images embedded in an SVG are not shown, for security reasons
 - The bundled documentation (`doc` folder) is from upstream and does not cover all fork changes
+
+## Documentation & Governance
+
+This repository follows a Spec-Driven Development (SDD) & Docs-as-Code layout:
+
+- [AGENTS.md](AGENTS.md) — governance, build commands, and operational boundaries
+- [docs/specs/PRODUCT-SPEC.md](docs/specs/PRODUCT-SPEC.md) — enduring product scope, non-goals, and acceptance criteria
+- [docs/specs/TECHNICAL-SPEC.md](docs/specs/TECHNICAL-SPEC.md) — architecture, bundled library versions, contracts, and performance design
+- [docs/architecture/SYSTEM-ARCHITECTURE.md](docs/architecture/SYSTEM-ARCHITECTURE.md) — Mermaid C4 and pipeline diagrams
+- [docs/decisions/](docs/decisions/) — immutable MADR v4.0.0 architecture decision records
+- [docs/plans/PLAN.md](docs/plans/PLAN.md) — active upstream stabilization and wave execution plan
 
 ## License
 

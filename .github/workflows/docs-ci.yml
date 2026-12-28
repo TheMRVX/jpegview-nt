@@ -1,0 +1,45 @@
+name: Docs CI
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "*.md"
+      - "docs/**/*.md"
+      - ".agents/**/*.md"
+      - ".markdownlint-cli2.jsonc"
+      - ".lychee.toml"
+      - ".github/workflows/docs-ci.yml"
+  pull_request:
+    branches: ["master"]
+    paths:
+      - "*.md"
+      - "docs/**/*.md"
+      - ".agents/**/*.md"
+      - ".markdownlint-cli2.jsonc"
+      - ".lychee.toml"
+      - ".github/workflows/docs-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docs-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Lint Markdown structure
+        uses: DavidAnson/markdownlint-cli2-action@v19
+        with:
+          globs: |
+            *.md
+            docs/**/*.md
+            .agents/**/*.md
+
+      - name: Check internal and external links
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --config .lychee.toml --verbose "*.md" "docs/**/*.md" ".agents/**/*.md"
+          fail: true

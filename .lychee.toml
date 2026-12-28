@@ -1,0 +1,22 @@
+offline = false
+no_progress = true
+
+exclude_path = [
+  "docs/archive",
+  "deps",
+  "extras",
+  "src/JPEGView/libjpeg-turbo",
+  "target",
+  "node_modules",
+  "graphify-out",
+  ".memory",
+  "vault"
+]
+
+exclude = [
+  "^http://localhost",
+  "^http://127\\.0\\.0\\.1",
+  "^https://img\\.shields\\.io/",
+  "graphify-out/",
+  "\\.memory/"
+]
