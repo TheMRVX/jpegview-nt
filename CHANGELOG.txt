@@ -39,6 +39,19 @@ JPEGView Changelog
     handle empty reads cleanly.
   * Excluded dead legacy dcraw_mod.cpp from Debug|x64 and Release|x64 builds
     and guarded dcraw_mod.h include with #ifdef WINXP per ADR-0002.
+- Completed remaining Wave 1 upstream items (#3, #11, #15):
+  * EXIFReader/JPEGImage (#3): added IFD0 shooting-tag fallback when
+    ExifIFD is absent or incomplete (sylikc/jpegview#393), bounds-checked
+    string and rational tag reads against APP1 end, and added full EXIF
+    mirroring support for orientation tags 2, 4, 5, and 7 (#314).
+  * Long-path audit (#11): fixed stack buffer overflow in
+    CFileList::DeleteFile, replaced WTL CFindFile with long-path-safe
+    Helpers::CLongFindFile, added Helpers::GetFullPathNameLong and dynamic
+    GetShortFilePath/DragQueryFile buffers, and raised Open/Save/Crop
+    file dialog buffers to 32,768 TCHARs.
+  * Localization (#15): refreshed Taiwan Traditional Chinese translation
+    in Config/language/strings_zh-tw.txt from sylikc/jpegview#338 (all 429
+    keys complete, UTF-8 without BOM).
 
 [1.3.46.0-nt] 2026-01 to 2026-12 - aviscaerulea/jpegview-nt (120 commits ahead of sylikc/jpegview:master)
 New features:

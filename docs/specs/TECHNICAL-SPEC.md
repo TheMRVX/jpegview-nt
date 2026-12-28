@@ -71,7 +71,7 @@ Fallback order on decode failure:
 ## 4. Data Model and Interface Contracts
 
 - **Configuration Contract:** `src/JPEGView/Config/JPEGView.ini` (global defaults, English comments) and `src/JPEGView/Config/JPEGView.ini.tpl` (user template, omits `StoreToEXEPath`). A Japanese-commented reference copy is kept in `src/JPEGView/Config/doc/JPEGView.ja.ini`. Every key/value edit must preserve parity unless intentionally changed by spec.
-- **Localization Contract:** `src/JPEGView/Config/language/strings_*.txt` (UTF-8 tab-separated `key\tvalue`, loaded by `CNLS`).
+- **Localization Contract:** `src/JPEGView/Config/language/strings_*.txt` (29 languages, UTF-8 without BOM, tab-separated `key\tvalue`, loaded by `CNLS`; includes Dutch `nl` and revised Taiwan Traditional Chinese `zh-tw`).
 - **WICLoader ABI:** Delay-loaded DLL (`src/WICLoader/WICLoader.cpp`) exporting `WICPresent()` and `LoadImageWithWIC(...)` using caller-supplied allocator/deallocator callbacks to decouple CRT heaps.
 - **Key Defaults (Fork Policy):** `StoreToEXEPath=true`, `SkipFileOpenDialogOnStartup=true`, `NavigateWithMouseWheel=true`, `IniEditor=system`, `ShowFullScreen=false`, `DefaultWindowRect=auto`, `FileDisplayOrder=FileName`, `AutoZoomModeFullscreen=FitNoZoom`, `WrapAroundFolder=false`, `ReadAheadBuffers=5`, `CPUCoresUsed=0`.
 
@@ -90,8 +90,9 @@ Pixel and file-size ceilings (`src/JPEGView/MaxImageDef.h`): `MAX_IMAGE_PIXELS =
 
 ## 6. Cross-Cutting Concerns
 
-- **Security:** SVG `<image>` tags are rewritten to `<_mage` prior to parsing to prevent UNC/SMB NTLM leaks and bundled `stb_image` exploits; `dcraw` fallback is disabled on x64; EXIF thumbnail bounds are validated; PNG `longjmp` and `JXLWrapper` `new[]`/`delete[]` UB bugs are fixed; `brotli` is pinned at `v1.2.1`.
+- **Security:** SVG `<image>` tags are rewritten to `<_mage` prior to parsing to prevent UNC/SMB NTLM leaks and bundled `stb_image` exploits; `dcraw_mod.cpp` is excluded from `Debug|x64` and `Release|x64` builds (`#ifdef WINXP` guard on header); EXIF string/rational/UserComment/thumbnail readers enforce APP1 bounds checks; PNG `new[]`/`delete[]` and `longjmp` plus `JXLWrapper` `size_t` bugs are fixed; all 16 initial CodeQL C++ alerts are resolved; `brotli` is pinned at `v1.2.1`.
 - **Static Analysis & Supply Chain:** CodeQL Advanced Setup builds `c-cpp` manually on `windows-2022` and scans `python` and `actions` on `ubuntu-latest`; `gitleaks` scans secrets; Dependabot updates `github-actions` weekly.
+- **Metadata & Long-Path Compatibility:** `CEXIFReader` falls back to `IFD0` for shooting tags when `ExifIFD` is absent or lacks them, and `CJPEGImage` applies all 8 EXIF orientation values (including mirrored tags `2`, `4`, `5`, and `7` via one-time horizontal mirroring before `m_pLDC` construction). `LongPathAware.manifest` is paired with dynamic long-path helpers (`Helpers::CLongFindFile`, `Helpers::GetFullPathNameLong`, dynamic `GetShortFilePath` / `DragQueryFile`, overflow-safe `CFileList::DeleteFile`, and 32,768-TCHAR Open/Save/Crop dialogs).
 - **Reliability:** `ParameterDB` uses read-shared locking to prevent sharing violations on concurrent launches; `ProcessingThreadPool` guards against division-by-zero and exception hangs.
 
 ## 7. Alternatives Considered
