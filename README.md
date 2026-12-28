@@ -4,7 +4,7 @@
 [![日本語](https://img.shields.io/badge/lang-日本語-red)](README.ja.md)
 [![Release](https://img.shields.io/github/v/release/TheMRVX/jpegview-nt)](https://github.com/TheMRVX/jpegview-nt/releases/latest)
 [![License](https://img.shields.io/github/license/TheMRVX/jpegview-nt)](LICENSE)
-[![Build](https://github.com/TheMRVX/jpegview-nt/actions/workflows/release.yml/badge.svg)](https://github.com/TheMRVX/jpegview-nt/actions/workflows/release.yml)
+[![Build](https://github.com/TheMRVX/jpegview-nt/actions/workflows/build-release-x64.yml/badge.svg)](https://github.com/TheMRVX/jpegview-nt/actions/workflows/build-release-x64.yml)
 
 JPEGView-nt is a lean and fast image viewer for Windows. This repository (`TheMRVX/jpegview-nt`) is a fork of [aviscaerulea/jpegview-nt](https://github.com/aviscaerulea/jpegview-nt) (which is itself 120 commits ahead of [sylikc/jpegview](https://github.com/sylikc/jpegview) `v1.3.46.0` / `master`), with expanded format support, updated decoders, security fixes, and improved display speed. It can display HEIC/HEIF and SVG, and AVX2 instructions combined with multithreaded processing keep even large images responsive.
 

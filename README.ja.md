@@ -4,7 +4,7 @@
 [![日本語](https://img.shields.io/badge/lang-日本語-red)](README.ja.md)
 [![Release](https://img.shields.io/github/v/release/TheMRVX/jpegview-nt)](https://github.com/TheMRVX/jpegview-nt/releases/latest)
 [![License](https://img.shields.io/github/license/TheMRVX/jpegview-nt)](LICENSE)
-[![Build](https://github.com/TheMRVX/jpegview-nt/actions/workflows/release.yml/badge.svg)](https://github.com/TheMRVX/jpegview-nt/actions/workflows/release.yml)
+[![Build](https://github.com/TheMRVX/jpegview-nt/actions/workflows/build-release-x64.yml/badge.svg)](https://github.com/TheMRVX/jpegview-nt/actions/workflows/build-release-x64.yml)
 
 JPEGView-nt は、Windows 向けの軽量で高速な画像ビューアです。本リポジトリ（`TheMRVX/jpegview-nt`）は、[sylikc/jpegview](https://github.com/sylikc/jpegview) の `v1.3.46.0` / `master` から 120 コミット先行している [aviscaerulea/jpegview-nt](https://github.com/aviscaerulea/jpegview-nt) のフォークです。対応形式と表示速度を強化し、HEIC/HEIF と SVG の表示に対応しています。AVX2 命令とマルチスレッド処理によって大きな画像でも待たずに閲覧できます。
 
