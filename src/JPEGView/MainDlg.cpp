@@ -6,6 +6,7 @@
 #include "resource.h"
 #include <math.h>
 #include <limits.h>
+#include <vector>
 
 #include "MainDlg.h"
 #include "HelpDlg.h"
@@ -1048,13 +1049,19 @@ LRESULT CMainDlg::OnActiveDirectoryFilelistChanged(UINT /*uMsg*/, WPARAM /*wPara
 LRESULT CMainDlg::OnDropFiles(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, BOOL& /*bHandled*/) {
 	HDROP hDrop = (HDROP) wParam;
 	if (hDrop != NULL && !m_pPanelMgr->IsModalPanelShown()) {
-		const int BUFF_SIZE = 512;
-		TCHAR buff[BUFF_SIZE];
-		if (::DragQueryFile(hDrop, 0, (LPTSTR) &buff, BUFF_SIZE - 1) > 0) {
-			if (::GetFileAttributes(buff) & FILE_ATTRIBUTE_DIRECTORY) {
-				_tcsncat_s(buff, BUFF_SIZE, _T("\\"), BUFF_SIZE);
+		UINT nLen = ::DragQueryFile(hDrop, 0, NULL, 0);
+		if (nLen > 0) {
+			std::vector<TCHAR> buff((size_t)nLen + 2, 0);
+			if (::DragQueryFile(hDrop, 0, buff.data(), nLen + 1) > 0) {
+				CString sDroppedPath = buff.data();
+				DWORD dwAttr = ::GetFileAttributes(sDroppedPath);
+				if (dwAttr != INVALID_FILE_ATTRIBUTES && (dwAttr & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+					if (!sDroppedPath.IsEmpty() && sDroppedPath[sDroppedPath.GetLength() - 1] != _T('\\')) {
+						sDroppedPath += _T('\\');
+					}
+				}
+				OpenFile(sDroppedPath, false);
 			}
-			OpenFile(buff, false);
 		}
 		::DragFinish(hDrop);
 	}
@@ -2140,7 +2147,7 @@ bool CMainDlg::OpenFileWithDialog(bool bFullScreen, bool bAfterStartup) {
 	CFileOpenDialog dlgOpen(this->m_hWnd, m_pFileList->Current(), CFileList::GetSupportedFileEndings(), bFullScreen);
 	if (IDOK == dlgOpen.DoModal(this->m_hWnd)) {
 		m_isBeforeFileSelected = false;
-		OpenFile(dlgOpen.m_szFileName, bAfterStartup);
+		OpenFile(dlgOpen.GetSelectedFileName(), bAfterStartup);
 		return true;
 	}
 	m_isBeforeFileSelected = false;
@@ -2198,11 +2205,17 @@ bool CMainDlg::SaveImage(bool bFullSize) {
 	if (sExtension.IsEmpty()) {
 		sExtension = CSettingsProvider::This().DefaultSaveFormat();
 	}
+	std::vector<TCHAR> fileNameBuffer(32768, 0);
+	if (!sCurrentFile.IsEmpty()) {
+		_tcsncpy_s(fileNameBuffer.data(), fileNameBuffer.size(), sCurrentFile, fileNameBuffer.size() - 1);
+	}
 	// NOTE: this list is used in the "Edit with" registry entry in JPEGView.Setup, update that when this updates
-	CFileDialog fileDlg(FALSE, sExtension, sCurrentFile, 
+	CFileDialog fileDlg(FALSE, sExtension, NULL, 
 			OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY | OFN_NOREADONLYRETURN | OFN_OVERWRITEPROMPT,
 			Helpers::CReplacePipe(CString(_T("JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg|BMP (*.bmp)|*.bmp|PNG (*.png)|*.png|TIFF (*.tiff;*.tif)|*.tiff;*.tif|WEBP (*.webp)|*.webp|WEBP lossless (*.webp)|*.webp|QOI (*.qoi)|*.qoi|")) +
 			CNLS::GetString(_T("All Files")) + _T("|*.*|")), m_hWnd);
+	fileDlg.m_ofn.lpstrFile = fileNameBuffer.data();
+	fileDlg.m_ofn.nMaxFile = (DWORD)fileNameBuffer.size();
 	if (sExtension.CompareNoCase(_T("bmp")) == 0) {
 		fileDlg.m_ofn.nFilterIndex = 2;
 	} else if (sExtension.CompareNoCase(_T("png")) == 0) {
@@ -2218,11 +2231,11 @@ bool CMainDlg::SaveImage(bool bFullSize) {
 		fileDlg.m_ofn.lpstrTitle = CNLS::GetString(_T("Save as (in screen size/resolution)"));
 	}
 	if (IDOK == fileDlg.DoModal(m_hWnd)) {
-		m_sSaveDirectory = fileDlg.m_szFileName;
+		m_sSaveDirectory = fileNameBuffer.data();
 		m_bUseLosslessWEBP = fileDlg.m_ofn.nFilterIndex == 6;
 		m_sSaveExtension = m_sSaveDirectory.Right(m_sSaveDirectory.GetLength() - m_sSaveDirectory.ReverseFind(_T('.')) - 1);
 		m_sSaveDirectory = m_sSaveDirectory.Left(m_sSaveDirectory.ReverseFind(_T('\\')) + 1);
-		return SaveImageNoPrompt(fileDlg.m_szFileName, bFullSize);
+		return SaveImageNoPrompt(fileNameBuffer.data(), bFullSize);
 	}
 	return false;
 }

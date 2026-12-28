@@ -2,13 +2,14 @@
 #include "EXIFHelpers.h"
 #include "JPEGImage.h"
 #include "EXIFReader.h"
+#include "Helpers.h"
 #include <gdiplus.h>
 #include <gdiplusimaging.h>
 
 namespace EXIFHelpers {
 
 static void FindFiles(LPCTSTR sDirectory, LPCTSTR sEnding, std::list<CString> &fileList) {
-	CFindFile fileFind;
+	Helpers::CLongFindFile fileFind;
 	CString sPattern = CString(sDirectory) + _T('\\') + sEnding;
 	if (fileFind.FindFile(sPattern)) {
 		fileList.push_back(fileFind.GetFilePath());

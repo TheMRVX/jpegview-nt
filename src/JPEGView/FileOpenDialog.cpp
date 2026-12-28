@@ -12,10 +12,16 @@ bool CFileOpenDialog::m_bSized = false;
 const unsigned int ODM_VIEW_THUMBS= 0x702d;
 
 CFileOpenDialog::CFileOpenDialog(HWND parentWindow, LPCTSTR sInitialFileName, LPCTSTR sFileEndings, bool bFullScreen) : 
-CFileDialog(TRUE, _T("jpg"), sInitialFileName, 
+CFileDialog(TRUE, _T("jpg"), NULL, 
 			OFN_EXPLORER | OFN_ENABLESIZING | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST,
 			Helpers::CReplacePipe(CString(CNLS::GetString(_T("Images"))) + _T(" (") + sFileEndings + _T(")|") + sFileEndings + _T("|") +
-			CNLS::GetString(_T("All Files")) + _T("|*.*|")), parentWindow) {
+			CNLS::GetString(_T("All Files")) + _T("|*.*|")), parentWindow),
+			m_fileNameBuffer(32768, 0) {
+	if (sInitialFileName != NULL && sInitialFileName[0] != 0) {
+		_tcsncpy_s(m_fileNameBuffer.data(), m_fileNameBuffer.size(), sInitialFileName, m_fileNameBuffer.size() - 1);
+	}
+	m_ofn.lpstrFile = m_fileNameBuffer.data();
+	m_ofn.nMaxFile = (DWORD)m_fileNameBuffer.size();
 	m_bFullScreen = bFullScreen;
 }
 

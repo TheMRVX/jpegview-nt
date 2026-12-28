@@ -13,6 +13,7 @@
 #include "NLS.h"
 #include "FileList.h"
 #include <math.h>
+#include <vector>
 
 // for VS, __cplusplus is always 199711L, must read _MSVC_LANG instead https://learn.microsoft.com/en-us/cpp/preprocessor/predefined-macros?view=msvc-170
 #if _MSVC_LANG >= 201703L  // C++17 and above
@@ -585,10 +586,17 @@ void CCropCtl::CropLossless() {
 
 	CString sCurrentFile = m_pMainDlg->CurrentFileName(false);
 
-	CFileDialog fileDlg(FALSE, _T(".jpg"), sCurrentFile, 
+	std::vector<TCHAR> fileNameBuffer(32768, 0);
+	if (!sCurrentFile.IsEmpty()) {
+		_tcsncpy_s(fileNameBuffer.data(), fileNameBuffer.size(), sCurrentFile, fileNameBuffer.size() - 1);
+	}
+
+	CFileDialog fileDlg(FALSE, _T(".jpg"), NULL, 
 			OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY | OFN_NOREADONLYRETURN | OFN_OVERWRITEPROMPT,
 			Helpers::CReplacePipe(CString(_T("JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg|")) +
 			CNLS::GetString(_T("All Files")) + _T("|*.*|")), m_pMainDlg->GetHWND());
+	fileDlg.m_ofn.lpstrFile = fileNameBuffer.data();
+	fileDlg.m_ofn.nMaxFile = (DWORD)fileNameBuffer.size();
 
 	CString sDimension;
 	sDimension.Format(_T(" (%d x %d)"), cropRect.Width(), cropRect.Height());
@@ -597,7 +605,7 @@ void CCropCtl::CropLossless() {
 
 	if (IDOK == fileDlg.DoModal(m_pMainDlg->GetHWND())) {
 		LPCTSTR sInputFileName = m_pMainDlg->CurrentFileName(false);
-		LPCTSTR sCropFileName = fileDlg.m_szFileName;
+		LPCTSTR sCropFileName = fileNameBuffer.data();
 		CJPEGLosslessTransform::EResult eResult = CJPEGLosslessTransform::PerformCrop(sInputFileName, sCropFileName, cropRect);
 		if (eResult != CJPEGLosslessTransform::Success) {
 			::MessageBox(m_pMainDlg->GetHWND(), CString(CNLS::GetString(_T("Performing the lossless transformation failed!"))) + 

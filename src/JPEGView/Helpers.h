@@ -254,6 +254,9 @@ namespace Helpers {
 	// Gets the image format given a file name (uses the file extension)
 	EImageFormat GetImageFormat(LPCTSTR sFileName);
 
+	// Returns the full path without a MAX_PATH buffer limit
+	CString GetFullPathNameLong(LPCTSTR sPath);
+
 	// Returns the short form of the path (including the short form of the file name)
 	CString GetShortFilePath(LPCTSTR sPath);
 
@@ -312,5 +315,67 @@ namespace Helpers {
 		}
 	private:
 		CRITICAL_SECTION & m_cs;
+	};
+
+	// Long-path-safe FindFirstFile/FindNextFile wrapper (avoids WTL CFindFile's MAX_PATH root buffer)
+	class CLongFindFile {
+	public:
+		CLongFindFile() : m_hFind(INVALID_HANDLE_VALUE), m_fd{} {}
+		~CLongFindFile() { Close(); }
+		CLongFindFile(const CLongFindFile&) = delete;
+		CLongFindFile& operator=(const CLongFindFile&) = delete;
+
+		void Close() {
+			if (m_hFind != INVALID_HANDLE_VALUE) {
+				::FindClose(m_hFind);
+				m_hFind = INVALID_HANDLE_VALUE;
+			}
+		}
+
+		bool FindFile(LPCTSTR pstrName) {
+			Close();
+			CString sPattern = (pstrName != NULL) ? pstrName : _T("*.*");
+			int nLastSlash = max(sPattern.ReverseFind(_T('\\')), sPattern.ReverseFind(_T('/')));
+			m_sRoot = (nLastSlash >= 0) ? sPattern.Left(nLastSlash + 1) : _T("");
+			m_hFind = ::FindFirstFile(sPattern, &m_fd);
+			return m_hFind != INVALID_HANDLE_VALUE;
+		}
+
+		bool FindNextFile() {
+			return m_hFind != INVALID_HANDLE_VALUE && ::FindNextFile(m_hFind, &m_fd) != FALSE;
+		}
+
+		bool IsDirectory() const {
+			return (m_fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+		}
+
+		bool IsDots() const {
+			if (!IsDirectory()) return false;
+			return m_fd.cFileName[0] == _T('.') &&
+				(m_fd.cFileName[1] == 0 || (m_fd.cFileName[1] == _T('.') && m_fd.cFileName[2] == 0));
+		}
+
+		CString GetFileName() const { return CString(m_fd.cFileName); }
+		CString GetFilePath() const { return m_sRoot + m_fd.cFileName; }
+
+		void GetLastWriteTime(FILETIME* pTimeStamp) const {
+			if (pTimeStamp != NULL) *pTimeStamp = m_fd.ftLastWriteTime;
+		}
+
+		void GetCreationTime(FILETIME* pTimeStamp) const {
+			if (pTimeStamp != NULL) *pTimeStamp = m_fd.ftCreationTime;
+		}
+
+		__int64 GetFileSize() const {
+			ULARGE_INTEGER uli;
+			uli.LowPart = m_fd.nFileSizeLow;
+			uli.HighPart = m_fd.nFileSizeHigh;
+			return (__int64)uli.QuadPart;
+		}
+
+	private:
+		HANDLE m_hFind;
+		WIN32_FIND_DATA m_fd;
+		CString m_sRoot;
 	};
 }

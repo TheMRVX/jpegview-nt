@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #define MYWM_POSTINIT WM_USER+1
 
 class CFileOpenDialog : public CFileDialog
@@ -7,6 +9,8 @@ class CFileOpenDialog : public CFileDialog
 public:
 	// The file extensions must be separated by pipe (|)
 	CFileOpenDialog(HWND parentWindow, LPCTSTR sInitialFileName, LPCTSTR sFileEndings, bool bFullScreen);
+
+	LPCTSTR GetSelectedFileName() const { return m_fileNameBuffer.data(); }
 
 	BEGIN_MSG_MAP(CFileOpenDialog)
 		MESSAGE_HANDLER(WM_INITDIALOG, OnInitDialog)
@@ -20,5 +24,6 @@ private:
 	void SizeDialog();
 
 	bool m_bFullScreen;
+	std::vector<TCHAR> m_fileNameBuffer;
 	static bool m_bSized;
 };
