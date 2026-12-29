@@ -50,9 +50,16 @@ CJPEGImage* RawReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool b
 			return NULL;
 		}
 
-		void* transform = ICCProfileTransform::CreateTransform(RawProcessor.imgdata.color.profile, RawProcessor.imgdata.color.profile_length, ICCProfileTransform::FORMAT_BGR);
-		ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData, width, height, stride);
-		ICCProfileTransform::DeleteTransform(transform);
+		if (colors == 3) {
+			const void* pProfile = (RawProcessor.imgdata.color.profile != NULL && RawProcessor.imgdata.color.profile_length > 0)
+				? RawProcessor.imgdata.color.profile : NULL;
+			unsigned int nProfileLen = (pProfile != NULL) ? RawProcessor.imgdata.color.profile_length : 0;
+			void* transform = ICCProfileTransform::CreateTransform(pProfile, nProfileLen, ICCProfileTransform::FORMAT_BGR);
+			if (transform != NULL) {
+				ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData, width, height, stride);
+				ICCProfileTransform::DeleteTransform(transform);
+			}
+		}
 
 		CRawMetadata* metadata = new CRawMetadata(RawProcessor.imgdata.idata.make, RawProcessor.imgdata.idata.model, RawProcessor.imgdata.other.timestamp,
 			RawProcessor.imgdata.color.flash_used != 0.0f, RawProcessor.imgdata.other.iso_speed, RawProcessor.imgdata.other.shutter,

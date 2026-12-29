@@ -1,7 +1,7 @@
 # Plan: Upstream Stabilization & Integration Roadmap
 
 - **Specs:** [PRODUCT-SPEC.md](../specs/PRODUCT-SPEC.md), [TECHNICAL-SPEC.md](../specs/TECHNICAL-SPEC.md)
-- **Branch / Worktree:** `fix/stability-crop-wallpaper-ini` (Wave 2 PR 2 ready; PR 3 `#12`–`#13` next)
+- **Branch / Worktree:** `fix/icc-apng-rendering` (Wave 2 PR 3 `#12`–`#13`; `T-07` `#16`–`#20` next)
 
 ## Wave 1 — Quick Wins & Safe Upstream Ports
 
@@ -37,17 +37,26 @@
   - **Scope:** Single-pass `CLongFindFile` enumeration with deduplicated `std::unordered_set` extension lookup (`#181`), per-thread RNG, async worker seeding with `WM_FILELIST_SCAN_COMPLETED` (`#408`), natural-sort cycle-safe `NM_LoopSubDirectories` traversal (`#10`), empty-root auto-descent, `WrapAroundFolder()` across navigation modes, and INI key whitespace/filename fixes.
   - **Verify:** `Build x64 (Release)`, `CodeQL`, `Gitleaks`, and `Docs CI` green; large-folder and subfolder-loop smoke test on Windows.
 
-- [x] **T-06a: Fix shutdown crashes, alpha/DPI preservation, wallpaper handling, and INI/window state** (`fix/stability-crop-wallpaper-ini` — closes `#6`, `#7`, `#8`, `#9`)
+- [x] **T-06a: Fix shutdown crashes, alpha/DPI preservation, wallpaper handling, and INI/window state** (PR `#33`, merged — closes `#6`, `#7`, `#8`, `#9`)
   - **Priority:** Should
-  - **Files:** `WorkThread.*`, `ImageLoadThread.*`, `JPEGProvider.cpp`, `ProcessingThreadPool.*`, `DirectoryWatcher.*`, `JPEGView.cpp`, `Helpers.cpp`, `TJPEGWrapper.*`, `JPEGImage.*`, `WEBPWrapper.*`, `QOIWrapper.*`, `SaveImage.cpp`, `DesktopWallpaper.cpp`, `SettingsProvider.*`, `MainDlg.*`, `JPEGView.rc`, `Config/JPEGView.ini`, `Config/JPEGView.ini.tpl`, `Config/doc/JPEGView.ja.ini`
+  - **Files:** `WorkThread.*`, `ImageLoadThread.*`, `JPEGProvider.cpp`, `ProcessingThreadPool.*`, `DirectoryWatcher.*`, `JPEGView.cpp`, `Helpers.cpp`, `TJPEGWrapper.*`, `JPEGImage.*`, `WEBPWrapper.*`, `QOIWrapper.*`, `SaveImage.cpp`, `DesktopWallpaper.cpp`, `SettingsProvider.*`, `MainDlg.*`, `JPEGView.rc`, `Config/JPEGView.ini`, `Config/JPEGView.ini.tpl`
   - **Scope:** Eliminate exit crash/UAF/thread-pool races (`#6`), preserve non-opaque alpha on crop/save and JPEG DPI/EXIF (`#7`), fix double-backslash wallpaper path and preserve Windows `WallpaperStyle` (`#8`), and fix `OverwriteOriginalFileWithoutSaveDialog`, minimal user INI stub, `StickyWindowMaximized=false`, fullscreen maximize restore, and GIF `KeepParameters` (`#9`).
   - **Verify:** `Build Release|x64`, `CodeQL`, `Gitleaks`, `Docs CI`, and INI parity check green; manual repro verification on Windows.
 
-- [ ] **T-06b: Fix ICC color management, APNG concurrency, and zoom/open flicker** (Wave 2 PR 3 — Issues `#12`, `#13`)
+- [x] **T-06b: Fix ICC color management, APNG concurrency, and zoom/open flicker** (`fix/icc-apng-rendering` — closes `#12`, `#13`)
   - **Priority:** Should
-  - **Files:** `ICCProfileTransform.*`, `JXLWrapper.*`, `PNGWrapper.*`, `TJPEGWrapper.*`, `ImageLoadThread.*`, `RAWWrapper.*`, `WICLoader.*`, `MainDlg.cpp`
-  - **Scope:** Auto monitor ICC via `GetICMProfile`, DisplayCAL cLUT-only/JXL 16-bit XYB fixes (`#12`), APNG thread-safe cache/RAII lock/off-by-one fixes (`#13`), and zoom/open flicker fixes while keeping ADR-0002 library pins (`libpng-apng 1.6.40`, `zlib 1.3`, 500M px cap).
-  - **Verify:** `Build Release|x64`, `CodeQL`, `Gitleaks`, and `Docs CI` green; manual repro verification on Windows.
+  - **Files:** `ICCProfileTransform.*`, `JXLWrapper.*`, `PNGWrapper.*`, `WEBPWrapper.*`, `AVIFWrapper.*`, `TJPEGWrapper.cpp`, `RAWWrapper.cpp`, `ImageLoadThread.*`, `JPEGProvider.cpp`, `PaintMemDCMgr.*`, `PanelMgr.cpp`, `ZoomNavigator*.*`, `CropCtl.*`, `MainDlg.*`
+  - **Scope:** Auto monitor ICC via `GetICMProfileW`, `lcms2` routing for JPEG/PNG/JXL 16-bit XYB/WebP/AVIF/RAW (`#12`), thread-safe file-keyed animated caches with RAII locks and APNG `fcTL`/hidden-first-frame/`setjmp` fixes keeping ADR-0002 library pins (`libpng-apng 1.6.40`, `zlib 1.3`, 500M px cap), and double-buffered `OnPaint` / synchronous `AdjustWindowToImage` / dark background open (`#13`).
+  - **Verify:** `AC-12-01`–`AC-12-03`, `AC-13-01`–`AC-13-03`; `Build Release|x64`, `CodeQL`, `Gitleaks`, and `Docs CI` green; manual repro verification on Windows.
+
+  | AC-ID | Priority | Condition | Requirement | Verification |
+  | --- | --- | --- | --- | --- |
+  | `AC-12-01` | P0 | Happy | JPEG (`tj3GetICCProfile`) and PNG (`png_get_iCCP`) route through `lcms2` to monitor ICC (`GetICMProfileW`) or sRGB fallback when `UseEmbeddedColorProfiles=true` and `ForceGDIPlus=false`. | `Build Release\|x64`, `CodeQL` |
+  | `AC-12-02` | P0 | Happy | JXL decodes `JXL_TYPE_UINT16` (`FORMAT_RGBA_16 -> TYPE_BGRA_8`) with `JxlDecoderSetUnpremultiplyAlpha(JXL_TRUE)` when ICC enabled, and prefers sRGB encoding when disabled. | `Build Release\|x64`, `CodeQL` |
+  | `AC-12-03` | P0 | Boundary / Negative | Missing/corrupt ICC or mismatched color space never fails load; `cmsSigGrayData` transforms row-by-row preserving alpha; `CreateLabTransform` works regardless of INI flag; 64-bit `size_t` strides; mutex-protected `lcms2` caches; `RAWWrapper` guards `colors == 3`. | `Build Release\|x64`, `CodeQL` |
+  | `AC-13-01` | P0 | Happy | APNG (pinned `libpng-apng 1.6.40` / `zlib 1.3`), animated WebP, JXL, and AVIF use RAII locks, file-keyed caches, no cross-format cache wipes, and disable backward read-ahead during animation. | `Build Release\|x64`, `CodeQL` |
+  | `AC-13-02` | P0 | Boundary / Negative | `PNGWrapper` zero-initializes buffers (`calloc`), validates `fcTL` bounds, skips hidden `IDAT` without off-by-one, seeks `targetFrameIndex`, keeps `setjmp` frames pure POD; `AVIFWrapper` enforces dimension/500M-px caps. | `Build Release\|x64`, `CodeQL` |
+  | `AC-13-03` | P0 | Happy / Boundary | Double-buffered `OnPaint`, synchronous `AdjustWindowToImage`, `m_backBrush` on `WM_CTLCOLORDLG`/pre-first-paint/`m_bLockPaint`, hidden fullscreen until positioned, guarded `UpdateWindow()`. | `Build Release\|x64`, `CodeQL` |
 
 - [ ] **T-07: Selectively port Wave 2 features** (Issues `#16`–`#20`)
   - **Priority:** Could

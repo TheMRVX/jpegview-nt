@@ -3,6 +3,9 @@
 #include "TJPEGWrapper.h"
 #include "libjpeg-turbo\include\turbojpeg.h"
 #include "MaxImageDef.h"
+#include "ICCProfileTransform.h"
+#include "SettingsProvider.h"
+#include <limits.h>
 
 void * TurboJpeg::ReadImage(int &width,
 					   int &height,
@@ -28,6 +31,9 @@ void * TurboJpeg::ReadImage(int &width,
 		return NULL;
 	}
 
+	// Retain APP2/extra markers so tj3GetICCProfile() can extract embedded ICC profiles.
+	tj3Set(hDecoder, TJPARAM_SAVEMARKERS, 2);
+
 	unsigned char* pPixelData = NULL;
 	int nResult = tj3DecompressHeader(hDecoder, (unsigned char*)buffer, sizebytes);
 	if (nResult == 0) {
@@ -41,12 +47,31 @@ void * TurboJpeg::ReadImage(int &width,
 		if (abs((double)width * height) > MAX_IMAGE_PIXELS) {
 			outOfMemory = true;
 		} else if (width <= MAX_IMAGE_DIMENSION && height <= MAX_IMAGE_DIMENSION && chromoSubsampling != TJSAMP_UNKNOWN) {
-			pPixelData = new(std::nothrow) unsigned char[(size_t)TJPAD(width * 3) * (size_t)height];
+			// Ownership invariant: pPixelData is allocated with new[] (TJPAD(width*3)*height) and freed by caller with delete[].
+			int nStride = TJPAD(width * 3);
+			pPixelData = new(std::nothrow) unsigned char[(size_t)nStride * (size_t)height];
 			if (pPixelData != NULL) {
-				nResult = tj3Decompress8(hDecoder, (unsigned char*)buffer, sizebytes, pPixelData, TJPAD(width * 3), TJPF_BGR);
+				nResult = tj3Decompress8(hDecoder, (unsigned char*)buffer, sizebytes, pPixelData, nStride, TJPF_BGR);
 				if (nResult != 0) {
 					delete[] pPixelData;
 					pPixelData = NULL;
+				} else if (CSettingsProvider::This().UseEmbeddedColorProfiles()) {
+					// Ownership invariant: iccBuf returned by tj3GetICCProfile() must be released with tj3Free().
+					unsigned char* pIccBuf = NULL;
+					size_t nIccSize = 0;
+					if (tj3GetICCProfile(hDecoder, &pIccBuf, &nIccSize) != 0) {
+						pIccBuf = NULL;
+						nIccSize = 0;
+					}
+					unsigned int iccLen = (pIccBuf != NULL && nIccSize > 0 && nIccSize <= UINT_MAX) ? (unsigned int)nIccSize : 0;
+					void* pTransform = ICCProfileTransform::CreateTransform(iccLen ? pIccBuf : NULL, iccLen, ICCProfileTransform::FORMAT_BGR);
+					if (pTransform != NULL) {
+						ICCProfileTransform::DoTransform(pTransform, pPixelData, pPixelData, width, height, nStride);
+						ICCProfileTransform::DeleteTransform(pTransform);
+					}
+					if (pIccBuf != NULL) {
+						tj3Free(pIccBuf);
+					}
 				}
 			} else {
 				outOfMemory = true;

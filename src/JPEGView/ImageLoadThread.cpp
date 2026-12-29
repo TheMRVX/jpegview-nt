@@ -341,13 +341,25 @@ CImageLoadThread::CImageLoadThread(void) : CWorkThread(true) {
 }
 
 CImageLoadThread::~CImageLoadThread(void) {
-	// Shutdown invariant: join the worker thread BEFORE deleting m_pLastBitmap or global static codec caches
+	// Shutdown invariant: join the worker thread BEFORE deleting m_pLastBitmap.
+	// Global static animated codec caches are cleared once in CJPEGProvider::~CJPEGProvider() after all workers exit.
 	Terminate();
 	DeleteCachedGDIBitmap();
-	DeleteCachedWebpDecoder();
-	DeleteCachedPngDecoder();
-	DeleteCachedJxlDecoder();
-	DeleteCachedAvifDecoder();
+}
+
+void CImageLoadThread::DeleteGlobalDecoderCaches() {
+	WebpReaderWriter::DeleteCache();
+#ifndef WINXP
+	PngReader::DeleteCache();
+	UINT nPrevErrorMode = SetErrorMode(SEM_FAILCRITICALERRORS);
+	try {
+		JxlReader::DeleteCache();
+	} catch (...) {}
+	try {
+		AvifReader::DeleteCache();
+	} catch (...) {}
+	SetErrorMode(nPrevErrorMode);
+#endif
 }
 
 int CImageLoadThread::AsyncLoad(LPCTSTR strFileName, int nFrameIndex, const CProcessParams & processParams, HWND targetWnd, HANDLE eventFinished) {
@@ -404,133 +416,83 @@ void CImageLoadThread::ProcessRequest(CRequestBase& request) {
 		if (rq.FileName == m_sLastFileName) {
 			DeleteCachedGDIBitmap();
 		}
-		if (rq.FileName == m_sLastWebpFileName) {
-			DeleteCachedWebpDecoder();
-		}
-		if (rq.FileName == m_sLastPngFileName) {
-			DeleteCachedPngDecoder();
-		}
-		if (rq.FileName == m_sLastJxlFileName) {
-			DeleteCachedJxlDecoder();
-		}
-		if (rq.FileName == m_sLastAvifFileName) {
-			DeleteCachedAvifDecoder();
-		}
+		WebpReaderWriter::DeleteCacheIfFile(rq.FileName);
+#ifndef WINXP
+		PngReader::DeleteCacheIfFile(rq.FileName);
+		UINT nPrevErrorMode = SetErrorMode(SEM_FAILCRITICALERRORS);
+		try {
+			JxlReader::DeleteCacheIfFile(rq.FileName);
+		} catch (...) {}
+		try {
+			AvifReader::DeleteCacheIfFile(rq.FileName);
+		} catch (...) {}
+		SetErrorMode(nPrevErrorMode);
+#endif
 		return;
 	}
 
 	CRequest& rq = (CRequest&)request;
 	double dStartTime = Helpers::GetExactTickCount(); 
-	// Get image format and read the image
+	// Get image format and read the image.
+	// Only clear per-thread m_pLastBitmap here; global animated decoder caches are file-keyed
+	// so sibling read-ahead threads loading other formats never clobber an active animation.
 	switch (GetImageFormat(rq.FileName)) {
 		case IF_JPEG :
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadJPEGRequest(&rq);
 			break;
 		case IF_WindowsBMP :
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadBMPRequest(&rq);
 			break;
 		case IF_TGA :
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadTGARequest(&rq);
 			break;
 		case IF_WEBP:
 			DeleteCachedGDIBitmap();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadWEBPRequest(&rq);
 			break;
 		case IF_PNG:
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadPNGRequest(&rq);
 			break;
 #ifndef WINXP
 		case IF_JXL:
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadJXLRequest(&rq);
 			break;
 		case IF_AVIF:
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
 			ProcessReadAVIFRequest(&rq);
 			break;
 		case IF_HEIF:
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadHEIFRequest(&rq);
 			break;
 		case IF_PSD:
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadPSDRequest(&rq);
 			break;
 		case IF_CameraRAW:
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadRAWRequest(&rq);
 			break;
 		case IF_SVG:
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadSVGRequest(&rq);
 			break;
 #endif
 		case IF_QOI:
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadQOIRequest(&rq);
 			break;
 		case IF_WIC:
 			DeleteCachedGDIBitmap();
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadWICRequest(&rq);
 			break;
 		default:
 			// try with GDI+
-			DeleteCachedWebpDecoder();
-			DeleteCachedPngDecoder();
-			DeleteCachedJxlDecoder();
-			DeleteCachedAvifDecoder();
 			ProcessReadGDIPlusRequest(&rq);
 			break;
 	}
@@ -577,37 +539,6 @@ void CImageLoadThread::DeleteCachedGDIBitmap() {
 	}
 	m_pLastBitmap = NULL;
 	m_sLastFileName.Empty();
-}
-
-void CImageLoadThread::DeleteCachedWebpDecoder() {
-	WebpReaderWriter::DeleteCache();
-	m_sLastWebpFileName.Empty();
-}
-
-void CImageLoadThread::DeleteCachedPngDecoder() {
-#ifndef WINXP
-	PngReader::DeleteCache();
-	m_sLastPngFileName.Empty();
-#endif
-}
-
-void CImageLoadThread::DeleteCachedJxlDecoder() {
-#ifndef WINXP
-	JxlReader::DeleteCache();
-	m_sLastJxlFileName.Empty();
-#endif
-}
-
-void CImageLoadThread::DeleteCachedAvifDecoder() {
-#ifndef WINXP
-	// prevent crashing when libavif/dav1d fail or missing
-	UINT nPrevErrorMode = SetErrorMode(SEM_FAILCRITICALERRORS);
-	try {
-		AvifReader::DeleteCache();
-	} catch (...) {}
-	SetErrorMode(nPrevErrorMode);
-	m_sLastAvifFileName.Empty();
-#endif
 }
 
 // Alpha-blend an AABBGGRR pixel array against a background color (AABBGGRR ピクセル列のアルファ値を背景色へ乗算する)
@@ -696,7 +627,7 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 		}
 		unsigned int nNumBytesRead;
 		if (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD) &nNumBytesRead, NULL) && nNumBytesRead == nFileSize) {
-			bool bUseGDIPlus = CSettingsProvider::This().ForceGDIPlus() || CSettingsProvider::This().UseEmbeddedColorProfiles();
+			bool bUseGDIPlus = CSettingsProvider::This().ForceGDIPlus();
 			if (bUseGDIPlus) {
 				IStream* pStream = NULL;
 				if (::CreateStreamOnHGlobal(hFileBuffer, FALSE, &pStream) == S_OK) {
@@ -794,168 +725,160 @@ void CImageLoadThread::ProcessReadTGARequest(CRequest * request) {
 }
 
 void CImageLoadThread::ProcessReadWEBPRequest(CRequest * request) {
-	bool bUseCachedDecoder = false;
-	const wchar_t* sFileName;
-	sFileName = (const wchar_t*)request->FileName;
-	if (sFileName != m_sLastWebpFileName) {
-		DeleteCachedWebpDecoder();
+	int nWidth = 0, nHeight = 0, nBPP = 0;
+	bool bHasAnimation = false;
+	int nFrameCount = 1;
+	int nFrameTimeMs = 0;
+	void* pEXIFData = NULL;
+
+	// Fast path: decode directly from cached animated WebP decoder without reopening file.
+	uint8* pPixelData = (uint8*)WebpReaderWriter::ReadCachedImage(
+		request->FileName, request->FrameIndex, nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs, pEXIFData, request->OutOfMemory);
+	if (pPixelData != NULL && nBPP == 4) {
+		COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+		std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
+		AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
+		request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, nBPP, 0, IF_WEBP, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+		if (pOrigAlpha) {
+			request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+		}
+		free(pEXIFData);
+		return;
 	}
-	else {
-		bUseCachedDecoder = true;
+	delete[] pPixelData;
+	pPixelData = NULL;
+	free(pEXIFData);
+	pEXIFData = NULL;
+	if (request->OutOfMemory) {
+		return;
 	}
 
-	HANDLE hFile;
-	if (!bUseCachedDecoder) {
-		hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-		if (hFile == INVALID_HANDLE_VALUE) {
-			return;
-		}
+	HANDLE hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		return;
 	}
 	char* pBuffer = NULL;
 	try {
-		long long nFileSize = 0;
-		unsigned int nNumBytesRead;
-		if (!bUseCachedDecoder) {
-			// Don't read too huge files
-			nFileSize = Helpers::GetFileSize(hFile);
-			if (nFileSize > MAX_WEBP_FILE_SIZE) {
-				request->OutOfMemory = true;
-				::CloseHandle(hFile);
-				return;
-			}
-
-			pBuffer = new(std::nothrow) char[nFileSize];
+		long long nFileSize = Helpers::GetFileSize(hFile);
+		if (nFileSize > MAX_WEBP_FILE_SIZE) {
+			request->OutOfMemory = true;
+		} else if (nFileSize > 0) {
+			pBuffer = new(std::nothrow) char[(size_t)nFileSize];
 			if (pBuffer == NULL) {
 				request->OutOfMemory = true;
-				::CloseHandle(hFile);
-				return;
-			}
-		}
-		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize)) {
-			int nWidth, nHeight;
-			bool bHasAnimation = bUseCachedDecoder;
-			int nFrameCount = 1;
-			int nFrameTimeMs = 0;
-			int nBPP;
-			void* pEXIFData;
-			uint8* pPixelData = (uint8*)WebpReaderWriter::ReadImage(nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs, pEXIFData, request->OutOfMemory, pBuffer, nFileSize);
-			if (pPixelData && nBPP == 4) {
-				// Capture straight alpha before compositing onto background color (NULL when fully opaque)
-				COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
-				std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
-				// Multiply alpha value into each AABBGGRR pixel
-				AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
+			} else {
+				unsigned int nNumBytesRead = 0;
+				if (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize) {
+					pPixelData = (uint8*)WebpReaderWriter::ReadImage(nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs, pEXIFData,
+						request->OutOfMemory, request->FileName, request->FrameIndex, pBuffer, (int)nFileSize);
+					if (pPixelData && nBPP == 4) {
+						// Capture straight alpha before compositing onto background color (NULL when fully opaque)
+						COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+						std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
+						// Multiply alpha value into each AABBGGRR pixel
+						AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
 
-				if (bHasAnimation) {
-					m_sLastWebpFileName = sFileName;
+						request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, nBPP, 0, IF_WEBP, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+						if (pOrigAlpha) {
+							request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+						}
+						free(pEXIFData);
+					} else {
+						delete[] pPixelData;
+						free(pEXIFData);
+					}
 				}
-				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, nBPP, 0, IF_WEBP, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
-				if (pOrigAlpha) {
-					request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
-				}
-				free(pEXIFData);
-			}
-			else {
-				delete[] pPixelData;
-				DeleteCachedWebpDecoder();
 			}
 		}
 	} catch (...) {
 		delete request->Image;
 		request->Image = NULL;
 	}
-	if (!bUseCachedDecoder) {
-		::CloseHandle(hFile);
-		delete[] pBuffer;
-	}
+	::CloseHandle(hFile);
+	delete[] pBuffer;
 }
 
 #ifndef WINXP
 void CImageLoadThread::ProcessReadPNGRequest(CRequest* request) {
-	bool bUseCachedDecoder = false;
-	const wchar_t* sFileName;
-	sFileName = (const wchar_t*)request->FileName;
-	if (sFileName != m_sLastPngFileName) {
-		DeleteCachedPngDecoder();
-	}
-	else {
-		bUseCachedDecoder = true;
-	}
+	bool bUseGDIPlus = CSettingsProvider::This().ForceGDIPlus();
+	int nWidth = 0, nHeight = 0, nBPP = 0, nFrameCount = 1, nFrameTimeMs = 0;
+	bool bHasAnimation = false;
+	uint8* pPixelData = NULL;
+	void* pEXIFData = NULL;
 
-	HANDLE hFile;
-	if (!bUseCachedDecoder) {
-		hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-		if (hFile == INVALID_HANDLE_VALUE) {
+	// Fast path: decode directly from cached APNG decoder without reopening file.
+	if (!bUseGDIPlus) {
+		pPixelData = (uint8*)PngReader::ReadCachedImage(request->FileName, request->FrameIndex,
+			nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs, pEXIFData, request->OutOfMemory);
+		if (pPixelData != NULL) {
+			COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+			std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
+			AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
+			request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_PNG, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+			if (pOrigAlpha) {
+				request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+			}
+			free(pEXIFData);
 			return;
 		}
+		free(pEXIFData);
+		pEXIFData = NULL;
+		if (request->OutOfMemory) {
+			return;
+		}
+	}
+
+	HANDLE hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		return;
 	}
 	HGLOBAL hFileBuffer = NULL;
 	void* pBuffer = NULL;
 	try {
-		long long nFileSize;
-		unsigned int nNumBytesRead;
-		if (!bUseCachedDecoder) {
-			// Don't read too huge files
-			nFileSize = Helpers::GetFileSize(hFile);
-			if (nFileSize > MAX_PNG_FILE_SIZE) {
-				request->OutOfMemory = true;
-				::CloseHandle(hFile);
-				return;
-			}
-			hFileBuffer = ::GlobalAlloc(GMEM_MOVEABLE, nFileSize);
+		long long nFileSize = Helpers::GetFileSize(hFile);
+		if (nFileSize > MAX_PNG_FILE_SIZE) {
+			request->OutOfMemory = true;
+		} else if (nFileSize > 0) {
+			hFileBuffer = ::GlobalAlloc(GMEM_MOVEABLE, (SIZE_T)nFileSize);
 			pBuffer = (hFileBuffer == NULL) ? NULL : ::GlobalLock(hFileBuffer);
 			if (pBuffer == NULL) {
-				if (hFileBuffer) ::GlobalFree(hFileBuffer);
 				request->OutOfMemory = true;
-				::CloseHandle(hFile);
-				return;
-			}
-		} else {
-			nFileSize = 0; // to avoid compiler warnings, not used
-		}
-		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize)) {
-			int nWidth, nHeight, nBPP, nFrameCount, nFrameTimeMs;
-			bool bHasAnimation;
-			uint8* pPixelData = NULL;
-			void* pEXIFData = NULL;
-
-#ifndef WINXP
-			// If UseEmbeddedColorProfiles is true and the image isn't animated, we should use GDI+ for better color management
-			bool bUseGDIPlus = CSettingsProvider::This().ForceGDIPlus() || CSettingsProvider::This().UseEmbeddedColorProfiles();
-			if (bUseCachedDecoder || !bUseGDIPlus || PngReader::MustUseLibpng(pBuffer, nFileSize))
-				pPixelData = (uint8*)PngReader::ReadImage(nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs, pEXIFData, request->OutOfMemory, pBuffer, nFileSize);
-#endif
-
-			if (pPixelData != NULL) {
-				if (bHasAnimation)
-					m_sLastPngFileName = sFileName;
-				// Capture straight alpha before compositing onto background color (NULL when fully opaque)
-				COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
-				std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
-				// Multiply alpha value into each AABBGGRR pixel
-				AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
-
-				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_PNG, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
-				if (pOrigAlpha) {
-					request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
-				}
 			} else {
-				DeleteCachedPngDecoder();
-				
-				IStream* pStream = NULL;
-				if (::CreateStreamOnHGlobal(hFileBuffer, FALSE, &pStream) == S_OK) {
-					Gdiplus::Bitmap* pBitmap = Gdiplus::Bitmap::FromStream(pStream, CSettingsProvider::This().UseEmbeddedColorProfiles());
-					bool isOutOfMemory, isAnimatedGIF;
-					pEXIFData = PngReader::GetEXIFBlock(pBuffer, nFileSize);
-					request->Image = ConvertGDIPlusBitmapToJPEGImage(pBitmap, 0, pEXIFData, 0, isOutOfMemory, isAnimatedGIF);
-					request->OutOfMemory = request->Image == NULL && isOutOfMemory;
-					pStream->Release();
-					delete pBitmap;
-				} else {
-					request->OutOfMemory = true;
+				unsigned int nNumBytesRead = 0;
+				if (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize) {
+					if (!bUseGDIPlus || PngReader::MustUseLibpng(pBuffer, (size_t)nFileSize)) {
+						pPixelData = (uint8*)PngReader::ReadImage(nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs,
+							pEXIFData, request->OutOfMemory, request->FileName, request->FrameIndex, pBuffer, (size_t)nFileSize);
+					}
+
+					if (pPixelData != NULL) {
+						// Capture straight alpha before compositing onto background color (NULL when fully opaque)
+						COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+						std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
+						// Multiply alpha value into each AABBGGRR pixel
+						AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
+
+						request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_PNG, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+						if (pOrigAlpha) {
+							request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+						}
+					} else if (!request->OutOfMemory) {
+						IStream* pStream = NULL;
+						if (::CreateStreamOnHGlobal(hFileBuffer, FALSE, &pStream) == S_OK) {
+							Gdiplus::Bitmap* pBitmap = Gdiplus::Bitmap::FromStream(pStream, CSettingsProvider::This().UseEmbeddedColorProfiles());
+							bool isOutOfMemory = false, isAnimatedGIF = false;
+							pEXIFData = PngReader::GetEXIFBlock(pBuffer, (size_t)nFileSize);
+							request->Image = ConvertGDIPlusBitmapToJPEGImage(pBitmap, 0, pEXIFData, 0, isOutOfMemory, isAnimatedGIF);
+							request->OutOfMemory = request->Image == NULL && isOutOfMemory;
+							pStream->Release();
+							delete pBitmap;
+						} else {
+							request->OutOfMemory = true;
+						}
+					}
+					free(pEXIFData);
 				}
 			}
-			free(pEXIFData);
 		}
 	}
 	catch (...) {
@@ -963,74 +886,83 @@ void CImageLoadThread::ProcessReadPNGRequest(CRequest* request) {
 		request->Image = NULL;
 		request->ExceptionError = true;
 	}
-	if (!bUseCachedDecoder) {
-		::CloseHandle(hFile);
-		if (pBuffer) ::GlobalUnlock(hFileBuffer);
-		if (hFileBuffer) ::GlobalFree(hFileBuffer);
-	}
+	::CloseHandle(hFile);
+	if (pBuffer) ::GlobalUnlock(hFileBuffer);
+	if (hFileBuffer) ::GlobalFree(hFileBuffer);
 }
 #endif
 
 #ifndef WINXP
 void CImageLoadThread::ProcessReadJXLRequest(CRequest* request) {
-	bool bUseCachedDecoder = false;
-	const wchar_t* sFileName;
-	sFileName = (const wchar_t*)request->FileName;
-	if (sFileName != m_sLastJxlFileName) {
-		DeleteCachedJxlDecoder();
-	} else {
-		bUseCachedDecoder = true;
-	}
+	int nWidth = 0, nHeight = 0, nBPP = 0, nFrameCount = 1, nFrameTimeMs = 0;
+	bool bHasAnimation = false;
+	void* pEXIFData = NULL;
+	UINT nPrevErrorMode = SetErrorMode(SEM_FAILCRITICALERRORS);
 
-	HANDLE hFile;
-	if (!bUseCachedDecoder) {
-		hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-		if (hFile == INVALID_HANDLE_VALUE) {
+	try {
+		// Fast path: decode directly from cached animated JXL decoder without reopening file.
+		uint8* pPixelData = (uint8*)JxlReader::ReadCachedImage(
+			request->FileName, nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs, pEXIFData, request->OutOfMemory);
+		if (pPixelData != NULL) {
+			COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+			std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
+			AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
+			request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_JXL, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+			if (pOrigAlpha) {
+				request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+			}
+			free(pEXIFData);
+			SetErrorMode(nPrevErrorMode);
 			return;
 		}
+		free(pEXIFData);
+		pEXIFData = NULL;
+	} catch (...) {
+		delete request->Image;
+		request->Image = NULL;
+		request->ExceptionError = true;
+		SetErrorMode(nPrevErrorMode);
+		return;
+	}
+
+	if (request->OutOfMemory) {
+		SetErrorMode(nPrevErrorMode);
+		return;
+	}
+
+	HANDLE hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		SetErrorMode(nPrevErrorMode);
+		return;
 	}
 	char* pBuffer = NULL;
-	UINT nPrevErrorMode = SetErrorMode(SEM_FAILCRITICALERRORS);
 	try {
-		long long nFileSize = 0;
-		unsigned int nNumBytesRead;
-		if (!bUseCachedDecoder) {
-			// Don't read too huge files
-			nFileSize = Helpers::GetFileSize(hFile);
-			if (nFileSize > MAX_JXL_FILE_SIZE) {
-				request->OutOfMemory = true;
-				::CloseHandle(hFile);
-				return;
-			}
-
-			pBuffer = new(std::nothrow) char[nFileSize];
+		long long nFileSize = Helpers::GetFileSize(hFile);
+		if (nFileSize > MAX_JXL_FILE_SIZE) {
+			request->OutOfMemory = true;
+		} else if (nFileSize > 0) {
+			pBuffer = new(std::nothrow) char[(size_t)nFileSize];
 			if (pBuffer == NULL) {
 				request->OutOfMemory = true;
-				::CloseHandle(hFile);
-				return;
-			}
-		}
-		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize)) {
-			int nWidth, nHeight, nBPP, nFrameCount, nFrameTimeMs;
-			bool bHasAnimation;
-			void* pEXIFData;
-			uint8* pPixelData = (uint8*)JxlReader::ReadImage(nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs, pEXIFData, request->OutOfMemory, pBuffer, nFileSize);
-			if (pPixelData != NULL) {
-				if (bHasAnimation)
-					m_sLastJxlFileName = sFileName;
-				// Capture straight alpha before compositing onto background color (NULL when fully opaque)
-				COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
-				std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
-				// Multiply alpha value into each AABBGGRR pixel
-				AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
-
-				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_JXL, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
-				if (pOrigAlpha) {
-					request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
-				}
-				free(pEXIFData);
 			} else {
-				DeleteCachedJxlDecoder();
+				unsigned int nNumBytesRead = 0;
+				if (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize) {
+					uint8* pPixelData = (uint8*)JxlReader::ReadImage(nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs,
+						pEXIFData, request->OutOfMemory, request->FileName, pBuffer, (int)nFileSize);
+					if (pPixelData != NULL) {
+						// Capture straight alpha before compositing onto background color (NULL when fully opaque)
+						COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+						std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
+						// Multiply alpha value into each AABBGGRR pixel
+						AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
+
+						request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_JXL, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+						if (pOrigAlpha) {
+							request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+						}
+						free(pEXIFData);
+					}
+				}
 			}
 		}
 	}
@@ -1040,80 +972,85 @@ void CImageLoadThread::ProcessReadJXLRequest(CRequest* request) {
 		request->ExceptionError = true;
 	}
 	SetErrorMode(nPrevErrorMode);
-	if (!bUseCachedDecoder) {
-		::CloseHandle(hFile);
-		// pBuffer is shared with JxlReader's internal static cache.data (静的 cache.data に共有保持される).
-		// Calling delete[] here would dangle on subsequent animated JXL frame requests (次フレームでダングリング参照),
-		// or double-free inside DeleteCachedJxlDecoder() (二重解放の原因となる).
-		// Deallocation is centralized in DeleteCachedJxlDecoder() (解放は一元化される).
-		// delete[] pBuffer;
-	}
+	::CloseHandle(hFile);
+	// JxlReader copies the compressed bytes into cache.file_data, so pBuffer is always owned here.
+	delete[] pBuffer;
 }
 #endif
 
 #ifndef WINXP
 void CImageLoadThread::ProcessReadAVIFRequest(CRequest* request) {
 	bool bSuccess = false;
-	bool bUseCachedDecoder = false;
-	const wchar_t* sFileName;
-	sFileName = (const wchar_t*)request->FileName;
-	if (sFileName != m_sLastAvifFileName) {
-		DeleteCachedAvifDecoder();
-	} else {
-		bUseCachedDecoder = true;
-	}
+	int nWidth = 0, nHeight = 0, nBPP = 0, nFrameCount = 1, nFrameTimeMs = 0;
+	bool bHasAnimation = false;
+	void* pEXIFData = NULL;
+	UINT nPrevErrorMode = SetErrorMode(SEM_FAILCRITICALERRORS);
 
-	HANDLE hFile;
-	if (!bUseCachedDecoder) {
-		hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-		if (hFile == INVALID_HANDLE_VALUE) {
+	try {
+		// Fast path: decode directly from cached animated AVIF decoder without reopening file.
+		uint8* pPixelData = (uint8*)AvifReader::ReadCachedImage(
+			request->FileName, nWidth, nHeight, nBPP, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs, pEXIFData, request->OutOfMemory);
+		if (pPixelData != NULL) {
+			COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+			std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
+			AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
+			request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_AVIF, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+			if (pOrigAlpha) {
+				request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+			}
+			free(pEXIFData);
+			SetErrorMode(nPrevErrorMode);
 			return;
 		}
+		free(pEXIFData);
+		pEXIFData = NULL;
+	} catch (...) {
+		delete request->Image;
+		request->Image = NULL;
+		request->ExceptionError = true;
+		SetErrorMode(nPrevErrorMode);
+		return;
+	}
+
+	if (request->OutOfMemory) {
+		SetErrorMode(nPrevErrorMode);
+		return;
+	}
+
+	HANDLE hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		SetErrorMode(nPrevErrorMode);
+		return;
 	}
 	char* pBuffer = NULL;
-	UINT nPrevErrorMode = SetErrorMode(SEM_FAILCRITICALERRORS);
 	try {
-		long long nFileSize = 0;
-		unsigned int nNumBytesRead;
-		if (!bUseCachedDecoder) {
-			// Don't read too huge files
-			nFileSize = Helpers::GetFileSize(hFile);
-			if (nFileSize > MAX_HEIF_FILE_SIZE) {
-				request->OutOfMemory = true;
-				::CloseHandle(hFile);
-				return;
-			}
-
-			pBuffer = new(std::nothrow) char[nFileSize];
+		long long nFileSize = Helpers::GetFileSize(hFile);
+		if (nFileSize > MAX_HEIF_FILE_SIZE) {
+			request->OutOfMemory = true;
+		} else if (nFileSize > 0) {
+			pBuffer = new(std::nothrow) char[(size_t)nFileSize];
 			if (pBuffer == NULL) {
 				request->OutOfMemory = true;
-				::CloseHandle(hFile);
-				return;
-			}
-		}
-		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize)) {
-			int nWidth, nHeight, nBPP, nFrameCount, nFrameTimeMs;
-			bool bHasAnimation;
-			void* pEXIFData;
-			uint8* pPixelData = (uint8*)AvifReader::ReadImage(nWidth, nHeight, nBPP, bHasAnimation, request->FrameIndex, 
-				nFrameCount, nFrameTimeMs, pEXIFData, request->OutOfMemory, pBuffer, nFileSize);
-			if (pPixelData != NULL) {
-				if (bHasAnimation)
-					m_sLastAvifFileName = sFileName;
-				// Capture straight alpha before compositing onto background color (NULL when fully opaque)
-				COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
-				std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
-				// Multiply alpha value into each AABBGGRR pixel
-				AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
-
-				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_AVIF, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
-				if (pOrigAlpha) {
-					request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
-				}
-				free(pEXIFData);
-				bSuccess = true;
 			} else {
-				DeleteCachedAvifDecoder();
+				unsigned int nNumBytesRead = 0;
+				if (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize) {
+					uint8* pPixelData = (uint8*)AvifReader::ReadImage(nWidth, nHeight, nBPP, bHasAnimation, request->FrameIndex,
+						nFrameCount, nFrameTimeMs, pEXIFData, request->OutOfMemory, request->FileName, pBuffer, (int)nFileSize);
+					if (pPixelData != NULL) {
+						// Capture straight alpha before compositing onto background color (NULL when fully opaque)
+						COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+						std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
+						// Multiply alpha value into each AABBGGRR pixel
+						AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
+
+						request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_AVIF, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+						if (pOrigAlpha) {
+							request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+						}
+						free(pEXIFData);
+						bSuccess = true;
+					}
+				}
 			}
 		}
 	}
@@ -1123,10 +1060,8 @@ void CImageLoadThread::ProcessReadAVIFRequest(CRequest* request) {
 		request->ExceptionError = true;
 	}
 	SetErrorMode(nPrevErrorMode);
-	if (!bUseCachedDecoder) {
-		::CloseHandle(hFile);
-		delete[] pBuffer;
-	}
+	::CloseHandle(hFile);
+	delete[] pBuffer;
 	if (!bSuccess)
 		return ProcessReadHEIFRequest(request);
 }

@@ -6,30 +6,47 @@
 #include "MaxImageDef.h"
 #include "ICCProfileTransform.h"
 #include "SettingsProvider.h"
+#include <new>
+#include <string>
 
 struct AvifReader::avif_cache {
-	avifDecoder* decoder;
-	avifRGBImage rgb;
-	uint8_t* data;
-	size_t data_size;
-	void* transform;
+	avifDecoder* decoder = NULL;
+	avifRGBImage rgb = { 0 };
+	uint8_t* data = NULL;
+	size_t data_size = 0;
+	void* transform = NULL;
+	bool transform_checked = false;
+	std::wstring fileName;
 };
 
-AvifReader::avif_cache AvifReader::cache = { 0 };
+AvifReader::avif_cache AvifReader::cache;
 
-// AVIF decoder static cache lock (RAII pattern)
+// AVIF decoder static cache lock (RAII pattern prevents deadlocks on error/exception paths)
 class CAvifLock {
 public:
 	CAvifLock() { ::InitializeCriticalSection(&m_cs); }
 	~CAvifLock() { ::DeleteCriticalSection(&m_cs); }
-	void Lock() { ::EnterCriticalSection(&m_cs); }
-	void Unlock() { ::LeaveCriticalSection(&m_cs); }
-private:
 	CRITICAL_SECTION m_cs;
 };
+
+class CScopedAvifLock {
+public:
+	explicit CScopedAvifLock(CAvifLock& lock) : m_cs(lock.m_cs) { ::EnterCriticalSection(&m_cs); }
+	~CScopedAvifLock() { ::LeaveCriticalSection(&m_cs); }
+	CScopedAvifLock(const CScopedAvifLock&) = delete;
+	CScopedAvifLock& operator=(const CScopedAvifLock&) = delete;
+private:
+	CRITICAL_SECTION& m_cs;
+};
+
 static CAvifLock s_avifLock;
 
-void* AvifReader::ReadImage(int& width,
+static bool MatchesCachedAvifFile(const wchar_t* fileName, const std::wstring& cachedFileName) {
+	return fileName != NULL && !cachedFileName.empty() && _wcsicmp(cachedFileName.c_str(), fileName) == 0;
+}
+
+// Caller must hold s_avifLock.
+void* AvifReader::DecodeLocked(int& width,
 	int& height,
 	int& nchannels,
 	bool& has_animation,
@@ -41,13 +58,12 @@ void* AvifReader::ReadImage(int& width,
 	const void* buffer,
 	int sizebytes)
 {
-	// Lock AVIF decoder (thread safety)
-	s_avifLock.Lock();
-
 	outOfMemory = false;
 	width = height = 0;
 	nchannels = 4;
 	has_animation = false;
+	frame_count = 1;
+	frame_time = 0;
 	exif_chunk = NULL;
 
 	avifResult result;
@@ -55,44 +71,44 @@ void* AvifReader::ReadImage(int& width,
 
 	// Cache animations
 	if (cache.decoder == NULL) {
+		if (buffer == NULL || sizebytes <= 0) {
+			DeleteCacheInternal();
+			return NULL;
+		}
 		cache.data = (uint8_t*)malloc(sizebytes);
 		if (cache.data == NULL) {
+			DeleteCacheInternal();
 			outOfMemory = true;
-			s_avifLock.Unlock();
 			return NULL;
 		}
 		memcpy(cache.data, buffer, sizebytes);
 		cache.decoder = avifDecoderCreate();
 		if (cache.decoder == NULL) {
-			DeleteCache();
+			DeleteCacheInternal();
 			outOfMemory = true;
-			s_avifLock.Unlock();
 			return NULL;
 		}
 		cache.decoder->maxThreads = nthreads;
 		cache.decoder->strictFlags = AVIF_STRICT_DISABLED;
 		result = avifDecoderSetIOMemory(cache.decoder, cache.data, sizebytes);
 		if (result != AVIF_RESULT_OK) {
-			DeleteCache();
-			s_avifLock.Unlock();
+			DeleteCacheInternal();
 			return NULL;
 		}
 		result = avifDecoderParse(cache.decoder);
 		if (result != AVIF_RESULT_OK) {
-			DeleteCache();
-			s_avifLock.Unlock();
+			DeleteCacheInternal();
 			return NULL;
 		}
 		cache.rgb = { 0 };
-		
 		cache.data_size = sizebytes;
+		cache.transform_checked = false;
 	}
-	
+
 	// Decode a frame
 	result = avifDecoderNthImage(cache.decoder, frame_index);
 	if (result != AVIF_RESULT_OK) {
-		DeleteCache();
-		s_avifLock.Unlock();
+		DeleteCacheInternal();
 		return NULL;
 	}
 	avifRGBImageSetDefaults(&cache.rgb, cache.decoder->image);
@@ -106,19 +122,30 @@ void* AvifReader::ReadImage(int& width,
 	frame_count = cache.decoder->imageCount;
 	frame_time = (int)(cache.decoder->imageTiming.duration * 1000.0);
 
-	size_t size = (size_t)width * nchannels * height;
+	// Bounds invariant: enforce ADR-0002 dimension and 500M px caps before allocating pixel buffer.
+	if (width <= 0 || height <= 0 || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+		DeleteCacheInternal();
+		return NULL;
+	}
+	if ((double)width * (double)height > MAX_IMAGE_PIXELS) {
+		outOfMemory = true;
+		DeleteCacheInternal();
+		return NULL;
+	}
+
+	size_t size = (size_t)width * (size_t)nchannels * (size_t)height;
 	cache.rgb.pixels = new(std::nothrow) unsigned char[size];
 	if (cache.rgb.pixels == NULL) {
 		outOfMemory = true;
-		s_avifLock.Unlock();
+		if (!has_animation) DeleteCacheInternal();
 		return NULL;
 	}
 	cache.rgb.rowBytes = width * nchannels;
 	result = avifImageYUVToRGB(cache.decoder->image, &cache.rgb);
 	if (result != AVIF_RESULT_OK) {
 		delete[] cache.rgb.pixels;
-		DeleteCache();
-		s_avifLock.Unlock();
+		cache.rgb.pixels = NULL;
+		DeleteCacheInternal();
 		return NULL;
 	}
 
@@ -162,8 +189,13 @@ void* AvifReader::ReadImage(int& width,
 	}
 
 	avifRWData icc = cache.decoder->image->icc;
-	if (cache.transform == NULL)
-		cache.transform = ICCProfileTransform::CreateTransform(icc.data, icc.size, ICCProfileTransform::FORMAT_BGRA);
+	if (!cache.transform_checked) {
+		cache.transform = ICCProfileTransform::CreateTransform(
+			(icc.data != NULL && icc.size > 0) ? icc.data : NULL,
+			(icc.data != NULL && icc.size > 0) ? (unsigned int)icc.size : 0,
+			ICCProfileTransform::FORMAT_BGRA);
+		cache.transform_checked = true;
+	}
 	ICCProfileTransform::DoTransform(cache.transform, cache.rgb.pixels, cache.rgb.pixels, width, height);
 
 	avifRWData exif = cache.decoder->image->exif;
@@ -177,19 +209,74 @@ void* AvifReader::ReadImage(int& width,
 	}
 
 	void* pPixelData = cache.rgb.pixels;
+	cache.rgb.pixels = NULL;
 	if (!has_animation)
-		DeleteCache();
+		DeleteCacheInternal();
 
-	s_avifLock.Unlock();
 	return pPixelData;
 }
 
-void AvifReader::DeleteCache() {
-	s_avifLock.Lock();
+void* AvifReader::ReadCachedImage(const wchar_t* fileName,
+	int& width,
+	int& height,
+	int& nchannels,
+	bool& has_animation,
+	int frame_index,
+	int& frame_count,
+	int& frame_time,
+	void*& exif_chunk,
+	bool& outOfMemory)
+{
+	CScopedAvifLock lock(s_avifLock);
+	exif_chunk = NULL;
+	outOfMemory = false;
+	if (cache.decoder == NULL || !MatchesCachedAvifFile(fileName, cache.fileName)) {
+		return NULL;
+	}
+	return DecodeLocked(width, height, nchannels, has_animation, frame_index, frame_count, frame_time,
+		exif_chunk, outOfMemory, NULL, 0);
+}
+
+void* AvifReader::ReadImage(int& width,
+	int& height,
+	int& nchannels,
+	bool& has_animation,
+	int frame_index,
+	int& frame_count,
+	int& frame_time,
+	void*& exif_chunk,
+	bool& outOfMemory,
+	const wchar_t* fileName,
+	const void* buffer,
+	int sizebytes)
+{
+	CScopedAvifLock lock(s_avifLock);
+	if (cache.decoder != NULL && !MatchesCachedAvifFile(fileName, cache.fileName)) {
+		DeleteCacheInternal();
+	}
+	if (cache.decoder == NULL) {
+		cache.fileName = (fileName != NULL) ? fileName : L"";
+	}
+	return DecodeLocked(width, height, nchannels, has_animation, frame_index, frame_count, frame_time,
+		exif_chunk, outOfMemory, buffer, sizebytes);
+}
+
+void AvifReader::DeleteCacheInternal() {
 	if (cache.decoder)
 		avifDecoderDestroy(cache.decoder);
 	free(cache.data);
 	ICCProfileTransform::DeleteTransform(cache.transform);
-	cache = { 0 };
-	s_avifLock.Unlock();
+	cache = avif_cache{};
+}
+
+void AvifReader::DeleteCache() {
+	CScopedAvifLock lock(s_avifLock);
+	DeleteCacheInternal();
+}
+
+void AvifReader::DeleteCacheIfFile(const wchar_t* fileName) {
+	CScopedAvifLock lock(s_avifLock);
+	if (MatchesCachedAvifFile(fileName, cache.fileName)) {
+		DeleteCacheInternal();
+	}
 }

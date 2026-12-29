@@ -9,10 +9,11 @@ class CPanel;
 // This eliminates flickering.
 class CPaintMemDCMgr {
 public:
-	CPaintMemDCMgr(CPaintDC& paintDC);
+	CPaintMemDCMgr(CDC& paintDC, const CRect& rcPaint);
 	~CPaintMemDCMgr();
 
-	CPaintDC& GetPaintDC() { return m_paintDC; }
+	CDC& GetPaintDC() { return m_paintDC; }
+	const CRect& GetPaintRect() const { return m_rcPaint; }
 
 	// Excludes, respectively includes the given list of rectangles into the clipping region
 	static void ExcludeFromClippingRegion(CDC & paintDC, const std::list<CRect>& listExcludedRects);
@@ -47,7 +48,8 @@ private:
 		CRect DisplayRect;
 	};
 
-	CPaintDC& m_paintDC;
+	CDC& m_paintDC;
+	CRect m_rcPaint;
 	int m_nNumElems;
 	CManagedRegion m_managedRegions[MAX_REGIONS_CPaintMemDCMgr];
 };
