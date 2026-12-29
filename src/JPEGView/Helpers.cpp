@@ -418,11 +418,44 @@ void* FindJPEGMarker(void* pJPEGStream, int nStreamLength, unsigned char nMarker
 }
 
 void* FindEXIFBlock(void* pJPEGStream, int nStreamLength) {
-	uint8* pEXIFBlock = (uint8*)Helpers::FindJPEGMarker(pJPEGStream, nStreamLength, 0xE1);
-	if (pEXIFBlock != NULL && strncmp((const char*)(pEXIFBlock + 4), "Exif", 4) != 0) {
+	uint8* pStream = (uint8*)pJPEGStream;
+	if (pStream == NULL || nStreamLength < 4 || pStream[0] != 0xFF || pStream[1] != 0xD8) {
 		return NULL;
 	}
-	return pEXIFBlock;
+	int nIndex = 2;
+	while (nIndex < nStreamLength) {
+		// Skip marker fill bytes (0xFF)
+		while (nIndex < nStreamLength && pStream[nIndex] == 0xFF) {
+			nIndex++;
+		}
+		if (nIndex >= nStreamLength) {
+			return NULL;
+		}
+		uint8 marker = pStream[nIndex];
+		int nMarkerStart = nIndex - 1;
+		nIndex++;
+		// Stop at Start of Scan (0xDA), End of Image (0xD9), or stuffed byte (0x00)
+		if (marker == 0x00 || marker == 0xDA || marker == 0xD9) {
+			return NULL;
+		}
+		// Standalone markers without length field (TEM, RST0..RST7, SOI)
+		if (marker == 0x01 || marker == 0xD8 || (marker >= 0xD0 && marker <= 0xD7)) {
+			continue;
+		}
+		// Bounds invariant: require 2-byte big-endian segment length inside buffer
+		if (nIndex + 2 > nStreamLength) {
+			return NULL;
+		}
+		int nSegLen = ((int)pStream[nIndex] << 8) | pStream[nIndex + 1];
+		if (nSegLen < 2 || nIndex + nSegLen > nStreamLength) {
+			return NULL;
+		}
+		if (marker == 0xE1 && nSegLen >= 8 && memcmp(pStream + nIndex + 2, "Exif\0\0", 6) == 0) {
+			return pStream + nMarkerStart;
+		}
+		nIndex += nSegLen;
+	}
+	return NULL;
 }
 
 __int64 CalculateJPEGFileHash(void* pJPEGStream, int nStreamLength) {

@@ -32,34 +32,42 @@ CDirectoryWatcher::CDirectoryWatcher(HWND hTargetWindow)
 	m_terminateEvent = ::CreateEvent(0, TRUE, FALSE, NULL);
 	m_newDirectoryEvent = ::CreateEvent(0, TRUE, FALSE, NULL);
 	m_bModificationTimeValid = FALSE;
+	m_bTerminate = false;
 
-	m_hThread = (HANDLE)_beginthread(ThreadFunc, 0, this);
+	// Use _beginthreadex so m_hThread remains valid until explicitly joined and closed
+	m_hThread = (HANDLE)_beginthreadex(NULL, 0, ThreadFunc, this, 0, NULL);
 }
 
 CDirectoryWatcher::~CDirectoryWatcher(void) {
-	Abort();
+	Terminate();
 	::DeleteCriticalSection(&m_lock);
 	::CloseHandle(m_terminateEvent);
 	::CloseHandle(m_newDirectoryEvent);
 }
 
-void CDirectoryWatcher::Terminate() { 
+void CDirectoryWatcher::Terminate() {
 	m_bTerminate = true;
 	if (m_hThread != NULL) {
 		::SetEvent(m_terminateEvent);
-		::WaitForSingleObject(m_hThread, 1000);
+		if (WAIT_TIMEOUT == ::WaitForSingleObject(m_hThread, 2000)) {
+			Abort();
+			return;
+		}
+		::CloseHandle(m_hThread);
 		m_hThread = NULL;
 	}
 }
 
 void CDirectoryWatcher::Abort() {
 	try {
+		m_bTerminate = true;
 		if (m_hThread != NULL) {
 			::SetEvent(m_terminateEvent);
 			if (WAIT_TIMEOUT == ::WaitForSingleObject(m_hThread, 100)) {
 				::TerminateThread(m_hThread, 1);
 				::WaitForSingleObject(m_hThread, 100);
 			}
+			::CloseHandle(m_hThread);
 			m_hThread = NULL;
 		}
 	} catch (...) {
@@ -93,7 +101,7 @@ void CDirectoryWatcher::SetCurrentDirectory(LPCTSTR directoryName)
 // Private
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-void CDirectoryWatcher::ThreadFunc(void* arg) {
+unsigned __stdcall CDirectoryWatcher::ThreadFunc(void* arg) {
 
 	CDirectoryWatcher* thisPtr = (CDirectoryWatcher*) arg;
 	bool bTerminate = false;
@@ -186,5 +194,5 @@ void CDirectoryWatcher::ThreadFunc(void* arg) {
 		}
 	} while (!bTerminate);
 
-	_endthread();
+	return 0;
 }

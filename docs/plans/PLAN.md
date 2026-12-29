@@ -1,7 +1,7 @@
 # Plan: Upstream Stabilization & Integration Roadmap
 
 - **Specs:** [PRODUCT-SPEC.md](../specs/PRODUCT-SPEC.md), [TECHNICAL-SPEC.md](../specs/TECHNICAL-SPEC.md)
-- **Branch / Worktree:** `feat/filelist-perf-and-loop-subfolders` (Wave 2 PR 1 ready; PR 2 `#6`–`#9` and PR 3 `#12`–`#13` next)
+- **Branch / Worktree:** `fix/stability-crop-wallpaper-ini` (Wave 2 PR 2 ready; PR 3 `#12`–`#13` next)
 
 ## Wave 1 — Quick Wins & Safe Upstream Ports
 
@@ -31,17 +31,23 @@
 
 ## Wave 2 — Performance, Bugs & Selective Upstream Ports
 
-- [x] **T-05: Single-pass `FindFiles`, deduplicated extension set, async `FileList`, and `LoopSubFolders` fixes** (`feat/filelist-perf-and-loop-subfolders` — closes `#5`, `#10`)
+- [x] **T-05: Single-pass `FindFiles`, deduplicated extension set, async `FileList`, and `LoopSubFolders` fixes** (PR `#31`, merged — closes `#5`, `#10`)
   - **Priority:** Must
   - **Files:** `src/JPEGView/FileList.h`, `src/JPEGView/FileList.cpp`, `src/JPEGView/JPEGProvider.cpp`, `src/JPEGView/MainDlg.h`, `src/JPEGView/MainDlg.cpp`, `src/JPEGView/MessageDef.h`, `src/JPEGView/SettingsProvider.h`, `src/JPEGView/SettingsProvider.cpp`
   - **Scope:** Single-pass `CLongFindFile` enumeration with deduplicated `std::unordered_set` extension lookup (`#181`), per-thread RNG, async worker seeding with `WM_FILELIST_SCAN_COMPLETED` (`#408`), natural-sort cycle-safe `NM_LoopSubDirectories` traversal (`#10`), empty-root auto-descent, `WrapAroundFolder()` across navigation modes, and INI key whitespace/filename fixes.
   - **Verify:** `Build x64 (Release)`, `CodeQL`, `Gitleaks`, and `Docs CI` green; large-folder and subfolder-loop smoke test on Windows.
 
-- [ ] **T-06: Triage and fix remaining P1 stability & fidelity bugs** (Issues `#6`–`#9` in PR 2, `#12`–`#13` in PR 3)
+- [x] **T-06a: Fix shutdown crashes, alpha/DPI preservation, wallpaper handling, and INI/window state** (`fix/stability-crop-wallpaper-ini` — closes `#6`, `#7`, `#8`, `#9`)
   - **Priority:** Should
-  - **Files:** Respective modules per issue (`WorkThread`, `ImageLoadThread`, `JPEGProvider`, `SaveImage`, `DesktopWallpaper`, `SettingsProvider`, `ICCProfileTransform`, `JXLWrapper`, `PNGWrapper`, `TJPEGWrapper`, `MainDlg`)
-  - **Scope:** Two focused sequential PRs (`PR 2: #6–#9`, `PR 3: #12–#13`) while preserving ADR-0002 library pins (`libpng-apng 1.6.40`, `zlib 1.3`, 500M px cap).
-  - **Verify:** `Build x64 (Release)`, `CodeQL`, `Gitleaks`, and `Docs CI` green; manual repro verification on Windows.
+  - **Files:** `WorkThread.*`, `ImageLoadThread.*`, `JPEGProvider.cpp`, `ProcessingThreadPool.*`, `DirectoryWatcher.*`, `JPEGView.cpp`, `Helpers.cpp`, `TJPEGWrapper.*`, `JPEGImage.*`, `WEBPWrapper.*`, `QOIWrapper.*`, `SaveImage.cpp`, `DesktopWallpaper.cpp`, `SettingsProvider.*`, `MainDlg.*`, `JPEGView.rc`, `Config/JPEGView.ini`, `Config/JPEGView.ini.tpl`, `Config/doc/JPEGView.ja.ini`
+  - **Scope:** Eliminate exit crash/UAF/thread-pool races (`#6`), preserve non-opaque alpha on crop/save and JPEG DPI/EXIF (`#7`), fix double-backslash wallpaper path and preserve Windows `WallpaperStyle` (`#8`), and fix `OverwriteOriginalFileWithoutSaveDialog`, minimal user INI stub, `StickyWindowMaximized=false`, fullscreen maximize restore, and GIF `KeepParameters` (`#9`).
+  - **Verify:** `Build Release|x64`, `CodeQL`, `Gitleaks`, `Docs CI`, and INI parity check green; manual repro verification on Windows.
+
+- [ ] **T-06b: Fix ICC color management, APNG concurrency, and zoom/open flicker** (Wave 2 PR 3 — Issues `#12`, `#13`)
+  - **Priority:** Should
+  - **Files:** `ICCProfileTransform.*`, `JXLWrapper.*`, `PNGWrapper.*`, `TJPEGWrapper.*`, `ImageLoadThread.*`, `RAWWrapper.*`, `WICLoader.*`, `MainDlg.cpp`
+  - **Scope:** Auto monitor ICC via `GetICMProfile`, DisplayCAL cLUT-only/JXL 16-bit XYB fixes (`#12`), APNG thread-safe cache/RAII lock/off-by-one fixes (`#13`), and zoom/open flicker fixes while keeping ADR-0002 library pins (`libpng-apng 1.6.40`, `zlib 1.3`, 500M px cap).
+  - **Verify:** `Build Release|x64`, `CodeQL`, `Gitleaks`, and `Docs CI` green; manual repro verification on Windows.
 
 - [ ] **T-07: Selectively port Wave 2 features** (Issues `#16`–`#20`)
   - **Priority:** Could

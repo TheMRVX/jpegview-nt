@@ -19,12 +19,13 @@ public:
 	static void DeleteCache();
 
 	// Compress image data into WEBP stream, returns compressed data.
-	static void* Compress(const void* buffer, // address of image in memory, format must be 3 bytes per pixel BRGBGR with padding to 4 byte boundary
+	static void* Compress(const void* buffer, // 3-byte BGR (4-byte padded) when hasAlpha=false, or 4-byte BGRA when hasAlpha=true
 		int width, // width of image in pixels
 		int height, // height of image in pixels.
 		size_t& len, // returns length of compressed data
 		int quality, // image quality as a percentage (ignored if lossless)
-		bool lossless); // use lossless compression if true
+		bool lossless, // use lossless compression if true
+		bool hasAlpha = false); // preserve alpha channel when true
 
 	static void FreeMemory(void* pointer);
 

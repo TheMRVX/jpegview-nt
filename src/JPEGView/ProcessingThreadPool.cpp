@@ -52,6 +52,11 @@ CProcessingThreadPool& CProcessingThreadPool::This() {
 }
 
 void CProcessingThreadPool::CreateThreadPoolThreads() {
+	::EnterCriticalSection(&m_csPool);
+	if (m_threads != NULL || m_nNumThreads > 0) {
+		::LeaveCriticalSection(&m_csPool);
+		return;
+	}
 	m_nNumThreads = CSettingsProvider::This().NumberOfCoresToUse() - 1;
 	if (m_nNumThreads > 0) {
 		m_threads = new CProcessingThread*[m_nNumThreads];
@@ -61,62 +66,95 @@ void CProcessingThreadPool::CreateThreadPoolThreads() {
 	} else {
 		m_threads = NULL;
 	}
+	::LeaveCriticalSection(&m_csPool);
 }
 
 void CProcessingThreadPool::StopAllThreads() {
-	for (int i = 0; i < m_nNumThreads; i++) {
-		m_threads[i]->Terminate();
-		delete m_threads[i];
-	}
-	delete[] m_threads;
-	m_nNumThreads = 0;
+	// Detach thread array under lock so concurrent Process() calls immediately fall back to the calling thread
+	::EnterCriticalSection(&m_csPool);
+	CProcessingThread** pThreads = m_threads;
+	int nCount = m_nNumThreads;
 	m_threads = NULL;
+	m_nNumThreads = 0;
+	::LeaveCriticalSection(&m_csPool);
+
+	if (pThreads != NULL) {
+		for (int i = 0; i < nCount; i++) {
+			pThreads[i]->RequestTerminate();
+		}
+		for (int i = 0; i < nCount; i++) {
+			pThreads[i]->Terminate();
+			delete pThreads[i];
+		}
+		delete[] pThreads;
+	}
 }
 
 bool CProcessingThreadPool::Process(CProcessingRequest* pRequest) {
 	int nTargetCX = pRequest->ClippedTargetSize.cx;
 	int nTargetCY = pRequest->ClippedTargetSize.cy;
-	if (m_nNumThreads == 0) {
+	if ((long long)nTargetCX * nTargetCY < 100000 || nTargetCY <= 12) {
 		CProcessingThread::DoProcess(pRequest, 0, nTargetCY);
-	} else {
-		if (nTargetCX * nTargetCY < 100000 || nTargetCY <= 12) {
-			CProcessingThread::DoProcess(pRequest, 0, nTargetCY);
-		} else {
-			// Important: All slices must have a height dividable by 'StripPadding', except the last one
-			int nNumThreadsUsed = m_nNumThreads + 1; // we also use the calling thread, thus +1
-			int nSliceCY;
-			while (nNumThreadsUsed > 1 && (nSliceCY = ~(pRequest->StripPadding - 1) & (nTargetCY / nNumThreadsUsed)) < pRequest->StripPadding) {
-				nNumThreadsUsed--;
-			}
-			// Run on calling thread only when nNumThreadsUsed shrinks to 1 (1 に減少時は呼び出しスレッドのみ)
-			if (nNumThreadsUsed <= 1) {
-				CProcessingThread::DoProcess(pRequest, 0, nTargetCY);
-			} else {
-				int nLastCY = nTargetCY - (nNumThreadsUsed - 1)*nSliceCY;
-				volatile LONG nRequestThreadCounter = nNumThreadsUsed - 1;
-				int nCurrCY = 0;
-				HANDLE eventFinished = ::CreateEvent(0, TRUE, FALSE, NULL);
-				CWrappedRequest** pAllWrappedRequests = new CWrappedRequest*[nNumThreadsUsed-1];
-				for (int i = 0; i < nNumThreadsUsed-1; i++) {
-					pAllWrappedRequests[i] = new CWrappedRequest(pRequest, nCurrCY, nSliceCY, eventFinished);
-					pAllWrappedRequests[i]->EventFinishedCounter = &nRequestThreadCounter;
-					m_threads[i]->StartProcess(pAllWrappedRequests[i]);
-					nCurrCY += nSliceCY;
-				}
-				CProcessingThread::DoProcess(pRequest, nCurrCY, nLastCY);
-				::WaitForSingleObject(eventFinished, INFINITE);
-				::CloseHandle(eventFinished);
-				for (int i = 0; i < nNumThreadsUsed-1; i++) {
-					pAllWrappedRequests[i]->Deleted = true; // thread pool threads will remove the requests from the queue
-				}
-				delete [] pAllWrappedRequests;
-			}
-		}
+		return pRequest->Success;
 	}
+
+	// Lock invariant: only one caller owns the shared worker threads at a time.
+	// If another caller is already using the pool or shutdown is in progress, run on the calling thread directly.
+	if (!::TryEnterCriticalSection(&m_csPool)) {
+		CProcessingThread::DoProcess(pRequest, 0, nTargetCY);
+		return pRequest->Success;
+	}
+
+	if (m_nNumThreads <= 0 || m_threads == NULL) {
+		::LeaveCriticalSection(&m_csPool);
+		CProcessingThread::DoProcess(pRequest, 0, nTargetCY);
+		return pRequest->Success;
+	}
+
+	// Important: All slices must have a height dividable by 'StripPadding', except the last one
+	int nNumThreadsUsed = m_nNumThreads + 1; // we also use the calling thread, thus +1
+	int nSliceCY = 0;
+	while (nNumThreadsUsed > 1 && (nSliceCY = ~(pRequest->StripPadding - 1) & (nTargetCY / nNumThreadsUsed)) < pRequest->StripPadding) {
+		nNumThreadsUsed--;
+	}
+	// Run on calling thread only when nNumThreadsUsed shrinks to 1
+	if (nNumThreadsUsed <= 1) {
+		::LeaveCriticalSection(&m_csPool);
+		CProcessingThread::DoProcess(pRequest, 0, nTargetCY);
+		return pRequest->Success;
+	}
+
+	HANDLE eventFinished = ::CreateEvent(0, TRUE, FALSE, NULL);
+	if (eventFinished == NULL) {
+		::LeaveCriticalSection(&m_csPool);
+		CProcessingThread::DoProcess(pRequest, 0, nTargetCY);
+		return pRequest->Success;
+	}
+
+	int nLastCY = nTargetCY - (nNumThreadsUsed - 1) * nSliceCY;
+	volatile LONG nRequestThreadCounter = nNumThreadsUsed - 1;
+	int nCurrCY = 0;
+	CWrappedRequest** pAllWrappedRequests = new CWrappedRequest*[nNumThreadsUsed - 1];
+	for (int i = 0; i < nNumThreadsUsed - 1; i++) {
+		pAllWrappedRequests[i] = new CWrappedRequest(pRequest, nCurrCY, nSliceCY, eventFinished);
+		pAllWrappedRequests[i]->EventFinishedCounter = &nRequestThreadCounter;
+		m_threads[i]->StartProcess(pAllWrappedRequests[i]);
+		nCurrCY += nSliceCY;
+	}
+	CProcessingThread::DoProcess(pRequest, nCurrCY, nLastCY);
+	::WaitForSingleObject(eventFinished, INFINITE);
+	::CloseHandle(eventFinished);
+	for (int i = 0; i < nNumThreadsUsed - 1; i++) {
+		pAllWrappedRequests[i]->Deleted.store(true, std::memory_order_release); // thread pool threads will remove the requests from the queue
+	}
+	delete[] pAllWrappedRequests;
+	::LeaveCriticalSection(&m_csPool);
 	return pRequest->Success;
 }
 
-CProcessingThreadPool::CProcessingThreadPool(void) {
+CProcessingThreadPool::CProcessingThreadPool(void)
+	: m_csPool{ 0 } {
+	::InitializeCriticalSection(&m_csPool);
 	m_threads = NULL;
 	m_nNumThreads = 0;
 }

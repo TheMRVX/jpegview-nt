@@ -197,13 +197,21 @@ void* WebpReaderWriter::Compress(const void* source,
 	int height,
 	size_t& len,
 	int quality,
-	bool lossless) {
+	bool lossless,
+	bool hasAlpha) {
 
 	uint8* pOutput = NULL;
-	if (lossless)
-		len = WebPEncodeLosslessBGR((uint8*)source, width, height, Helpers::DoPadding(width * 3, 4), &pOutput);
-	else
-		len = WebPEncodeBGR((uint8*)source, width, height, Helpers::DoPadding(width * 3, 4), (float)quality, &pOutput);
+	if (hasAlpha) {
+		if (lossless)
+			len = WebPEncodeLosslessBGRA((const uint8*)source, width, height, width * 4, &pOutput);
+		else
+			len = WebPEncodeBGRA((const uint8*)source, width, height, width * 4, (float)quality, &pOutput);
+	} else {
+		if (lossless)
+			len = WebPEncodeLosslessBGR((uint8*)source, width, height, Helpers::DoPadding(width * 3, 4), &pOutput);
+		else
+			len = WebPEncodeBGR((uint8*)source, width, height, Helpers::DoPadding(width * 3, 4), (float)quality, &pOutput);
+	}
 	return pOutput;
 }
 

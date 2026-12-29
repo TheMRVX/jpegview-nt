@@ -2,6 +2,28 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- Fixed shutdown crashes, alpha/DPI preservation, wallpaper handling, and
+  INI/window state bugs (#6, #7, #8, #9):
+  * Threading/shutdown (#6): switched CWorkThread and CDirectoryWatcher to
+    _beginthreadex + CloseHandle, used atomic flags and auto-reset wakeup,
+    joined workers unconditionally before clearing static decoder caches,
+    ran AfterFinishProcess before signaling EventFinished, serialized
+    CProcessingThreadPool with TryEnterCriticalSection fallback, fixed
+    unretrieved/NULL request leaks, and scoped CMainDlg before GdiplusShutdown.
+  * Alpha & DPI preservation (#7): tracked optional straight alpha plane on
+    CJPEGImage across crop/rotate/mirror/resize and un-blended on full-size
+    PNG/TIFF/WebP/QOI save; propagated JPEG/GDI+ density metadata, retained
+    JFIF APP0 ahead of APP1 EXIF when units are DPI/DPCM, scanned past
+    non-Exif APP1 blocks, and freed JPEG thumbnails with TurboJpeg::Free.
+  * Wallpaper (#8): stripped trailing slashes from WallpaperPath to avoid
+    double-backslash paths rejected by SPI_SETDESKWALLPAPER, removed the
+    leaking registry helper, and preserved existing Windows WallpaperStyle.
+  * INI & UI state (#9): bound context menu Save to IDM_SAVE_ALLOW_NO_PROMPT
+    with saveable-format fallback, created minimal [JPEGView] user INI stubs
+    instead of copying the full template, added StickyWindowMaximized=false,
+    captured normal rect and maximized state on all close/exit paths,
+    restored maximized state on fullscreen exit (with LR_SHARED icon), and
+    preserved KeepParameters=false during GIF playback.
 - Removed non-English standalone documentation (README.ja.md, CLAUDE.ja.md,
   HowToInstall_ru.txt, doc/JPEGView.ja.ini, doc/readme_ru.html,
   doc/readme_uk.html, doc/KeyMap-README_ru.html) and superseded ADR-0001

@@ -67,6 +67,12 @@ private:
 			ExceptionError = false;
 		}
 
+		// Ownership invariant: CRequest owns Image until GetLoadedImage() transfers it and sets Image = NULL.
+		virtual ~CRequest() {
+			delete Image;
+			Image = NULL;
+		}
+
 		CString FileName;
 		int FrameIndex;
 		HWND TargetWnd;

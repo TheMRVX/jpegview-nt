@@ -61,28 +61,40 @@ void* QoiReaderWriter::ReadImage(int& width,
 void* QoiReaderWriter::Compress(const void* source,
 	int width,
 	int height,
-	int& len) {
+	int& len,
+	bool hasAlpha) {
 
-	int nchannels = 3;
+	len = 0;
+	if (source == NULL || width <= 0 || height <= 0) {
+		return NULL;
+	}
+	int nchannels = hasAlpha ? 4 : 3;
 	void* pOutput = NULL;
 
 	qoi_desc desc;
 	desc.width = width;
 	desc.height = height;
-	desc.channels = nchannels;
+	desc.channels = (unsigned char)nchannels;
 	desc.colorspace = QOI_SRGB;
-	int input_stride = width * nchannels;
-	int padded_stride = Helpers::DoPadding(input_stride, 4);
-	int size = input_stride * height;
-	unsigned char* pPixelData = new(std::nothrow) unsigned char[input_stride * height];
-	unsigned char* pSourcePixels = (unsigned char*)source;
+	size_t input_stride = (size_t)width * (size_t)nchannels;
+	size_t padded_stride = hasAlpha ? input_stride : (size_t)Helpers::DoPadding(width * 3, 4);
+	size_t size = input_stride * (size_t)height;
+	unsigned char* pPixelData = new(std::nothrow) unsigned char[size];
+	const unsigned char* pSourcePixels = (const unsigned char*)source;
 	if (pPixelData != NULL) {
-		// Copy from BGR to RGB
-		for (int i = 0; i < size; i += nchannels) {
-			int j = i / input_stride * padded_stride + i % input_stride;
-			pPixelData[i  ] = pSourcePixels[j+2];
-			pPixelData[i+1] = pSourcePixels[j+1];
-			pPixelData[i+2] = pSourcePixels[j  ];
+		// Copy BGR(A) to RGB(A) using size_t indexing to avoid overflow on large images
+		for (int y = 0; y < height; y++) {
+			const unsigned char* pSrcRow = pSourcePixels + (size_t)y * padded_stride;
+			unsigned char* pDstRow = pPixelData + (size_t)y * input_stride;
+			for (int x = 0; x < width; x++) {
+				size_t si = (size_t)x * (size_t)nchannels;
+				pDstRow[si    ] = pSrcRow[si + 2];
+				pDstRow[si + 1] = pSrcRow[si + 1];
+				pDstRow[si + 2] = pSrcRow[si    ];
+				if (hasAlpha) {
+					pDstRow[si + 3] = pSrcRow[si + 3];
+				}
+			}
 		}
 		pOutput = qoi_encode(pPixelData, &desc, &len);
 		delete[] pPixelData;

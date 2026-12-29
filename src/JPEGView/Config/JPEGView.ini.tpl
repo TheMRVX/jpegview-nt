@@ -167,6 +167,9 @@ DefaultWindowRect=auto
 ; Contains the stored window rectangle in case of DefaultWindowRect=sticky
 StickyWindowRect=
 
+; Contains whether the window was maximized when closed in case of DefaultWindowRect=sticky
+StickyWindowMaximized=false
+
 ; Minimal window size in windowed mode (in pixels)
 MinimalWindowSize=320 240
 

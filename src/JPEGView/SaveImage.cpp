@@ -126,12 +126,52 @@ static void* GetThumbnailDIB(CJPEGImage * pImage, CSize& sizeThumb) {
 	return pDIB24bpp;
 }
 
-static int GetJFIFBlockLength(unsigned char* pJPEGStream) {
-	int nJFIFLength = 0;
-	if (pJPEGStream[2] == 0xFF && pJPEGStream[3] == 0xE0) {
-		nJFIFLength = pJPEGStream[4]*256 + pJPEGStream[5] + 2;
+static int GetJFIFBlockLength(unsigned char* pJPEGStream, int nStreamLength) {
+	if (pJPEGStream != NULL && nStreamLength >= 6 && pJPEGStream[2] == 0xFF && pJPEGStream[3] == 0xE0) {
+		int nJFIFLength = pJPEGStream[4] * 256 + pJPEGStream[5] + 2;
+		if (nJFIFLength >= 4 && 2 + nJFIFLength <= nStreamLength) {
+			return nJFIFLength;
+		}
 	}
-	return nJFIFLength;
+	return 0;
+}
+
+// Reconstructs straight 32bpp BGRA pixels by un-blending colorTransparency using the preserved alpha plane.
+// Ownership: caller must free the returned buffer with delete[].
+static uint32* BuildStraightBGRA32(const uint32* pBlended32, const uint8* pAlpha, int nWidth, int nHeight, COLORREF bgColor) {
+	if (pBlended32 == NULL || pAlpha == NULL || nWidth <= 0 || nHeight <= 0) {
+		return NULL;
+	}
+	size_t nTotal = (size_t)nWidth * (size_t)nHeight;
+	uint32* pOut = new(std::nothrow) uint32[nTotal];
+	if (pOut == NULL) {
+		return NULL;
+	}
+	const int bgR = (int)GetRValue(bgColor);
+	const int bgG = (int)GetGValue(bgColor);
+	const int bgB = (int)GetBValue(bgColor);
+	for (size_t i = 0; i < nTotal; i++) {
+		uint8 a = pAlpha[i];
+		if (a == 0) {
+			pOut[i] = 0;
+		} else if (a == 255) {
+			pOut[i] = (pBlended32[i] & 0x00FFFFFFu) | 0xFF000000u;
+		} else {
+			uint32 px = pBlended32[i];
+			int cr = (int)((px >> 16) & 0xFF);
+			int cg = (int)((px >> 8) & 0xFF);
+			int cb = (int)(px & 0xFF);
+			int invA = 255 - (int)a;
+			int r = (cr * 255 - bgR * invA + ((int)a / 2)) / (int)a;
+			int g = (cg * 255 - bgG * invA + ((int)a / 2)) / (int)a;
+			int b = (cb * 255 - bgB * invA + ((int)a / 2)) / (int)a;
+			r = max(0, min(255, r));
+			g = max(0, min(255, g));
+			b = max(0, min(255, b));
+			pOut[i] = ((uint32)a << 24) | ((uint32)r << 16) | ((uint32)g << 8) | (uint32)b;
+		}
+	}
+	return pOut;
 }
 
 // Returns the compressed JPEG stream that must be freed by the caller. NULL in case of error.
@@ -141,8 +181,11 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 	nJPEGStreamLen = 0;
 	tjFreeNeeded = true;
 	bool bOutOfMemory;
+	int nDensityUnits = pImage->GetDensityUnits();
+	int nXDensity = pImage->GetXDensity();
+	int nYDensity = pImage->GetYDensity();
 	unsigned char* pTargetStream = (unsigned char*) TurboJpeg::Compress(pData, nWidth, nHeight, 
-		nJPEGStreamLen, bOutOfMemory, nQuality);
+		nJPEGStreamLen, bOutOfMemory, nQuality, nDensityUnits, nXDensity, nYDensity);
 	if (pTargetStream == NULL) {
 		return NULL;
 	}
@@ -153,46 +196,53 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 		return NULL;
 	}
 
-	// If EXIF data is present, replace any JFIF block by this EXIF block to preserve the EXIF information
+	// If EXIF data is present, insert APP1 EXIF while keeping JFIF APP0 when valid DPI/DPCM density is present
 	if (pImage->GetEXIFData() != NULL && bCopyEXIF) {
 		const int cnAdditionalThumbBytes = 32000;
 		int nEXIFBlockLenCorrection = 0;
-		unsigned char* pNewStream = new unsigned char[nJPEGStreamLen + pImage->GetEXIFDataLength() + cnAdditionalThumbBytes];
-		memcpy(pNewStream, pTargetStream, 2); // copy SOI block
-		memcpy(pNewStream + 2, pImage->GetEXIFData(), pImage->GetEXIFDataLength()); // copy EXIF block
-		
-		// Set image orientation back to normal orientation, we save the pixels as displayed
-		CEXIFReader exifReader(pNewStream + 2, IF_JPEG);
-		exifReader.WriteImageOrientation(1); // 1 means default orientation (unrotated)
-		if (bDeleteThumbnail) {
-			exifReader.DeleteThumbnail();
-		} else if (exifReader.HasJPEGCompressedThumbnail()) {
-			// recreate EXIF thumbnail image
-			CSize sizeThumb;
-			void* pDIBThumb = GetThumbnailDIB(pImage, sizeThumb);
-			if (pDIBThumb != NULL) {
-				int nJPEGThumbStreamLen;
-				unsigned char* pJPEGThumb = (unsigned char*) TurboJpeg::Compress(pDIBThumb, sizeThumb.cx, sizeThumb.cy, nJPEGThumbStreamLen, bOutOfMemory, 70);
-				if (pJPEGThumb != NULL) {
-					int nThumbJFIFLen = GetJFIFBlockLength(pJPEGThumb);
-					nEXIFBlockLenCorrection = nJPEGThumbStreamLen - nThumbJFIFLen - exifReader.GetJPEGThumbStreamLen();
-					if (nEXIFBlockLenCorrection <= cnAdditionalThumbBytes && pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection < 65536) {
-						exifReader.UpdateJPEGThumbnail(pJPEGThumb + 2 + nThumbJFIFLen, nJPEGThumbStreamLen - 2 - nThumbJFIFLen, nEXIFBlockLenCorrection, sizeThumb);
-					} else {
-						nEXIFBlockLenCorrection = 0;
-					}
-					delete[] pJPEGThumb;
-				}
-				delete[] pDIBThumb;
-			}
-		}
+		int nJFIFLength = GetJFIFBlockLength(pTargetStream, nJPEGStreamLen);
+		int nKeepJFIFLen = ((nDensityUnits == 1 || nDensityUnits == 2) && nJFIFLength > 0) ? nJFIFLength : 0;
+		size_t nAllocSize = (size_t)nJPEGStreamLen + (size_t)pImage->GetEXIFDataLength() + cnAdditionalThumbBytes + (size_t)nKeepJFIFLen;
+		unsigned char* pNewStream = new(std::nothrow) unsigned char[nAllocSize];
+		if (pNewStream != NULL) {
+			memcpy(pNewStream, pTargetStream, 2 + (size_t)nKeepJFIFLen); // copy SOI (+ JFIF APP0 when preserving DPI)
+			memcpy(pNewStream + 2 + nKeepJFIFLen, pImage->GetEXIFData(), pImage->GetEXIFDataLength()); // copy EXIF block
 
-		int nJFIFLength = GetJFIFBlockLength(pTargetStream);
-		memcpy(pNewStream + 2 + pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection, pTargetStream + 2 + nJFIFLength, nJPEGStreamLen - 2 - nJFIFLength);
-		TurboJpeg::Free(pTargetStream);
-		pTargetStream = pNewStream;
-		tjFreeNeeded = false;
-		nJPEGStreamLen = nJPEGStreamLen - nJFIFLength + pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection;
+			// Set image orientation back to normal orientation, we save the pixels as displayed
+			CEXIFReader exifReader(pNewStream + 2 + nKeepJFIFLen, IF_JPEG);
+			exifReader.WriteImageOrientation(1); // 1 means default orientation (unrotated)
+			if (bDeleteThumbnail) {
+				exifReader.DeleteThumbnail();
+			} else if (exifReader.HasJPEGCompressedThumbnail()) {
+				// recreate EXIF thumbnail image
+				CSize sizeThumb;
+				void* pDIBThumb = GetThumbnailDIB(pImage, sizeThumb);
+				if (pDIBThumb != NULL) {
+					int nJPEGThumbStreamLen = 0;
+					unsigned char* pJPEGThumb = (unsigned char*) TurboJpeg::Compress(pDIBThumb, sizeThumb.cx, sizeThumb.cy, nJPEGThumbStreamLen, bOutOfMemory, 70);
+					if (pJPEGThumb != NULL) {
+						int nThumbJFIFLen = GetJFIFBlockLength(pJPEGThumb, nJPEGThumbStreamLen);
+						nEXIFBlockLenCorrection = nJPEGThumbStreamLen - nThumbJFIFLen - exifReader.GetJPEGThumbStreamLen();
+						if (nEXIFBlockLenCorrection <= cnAdditionalThumbBytes && pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection < 65536) {
+							exifReader.UpdateJPEGThumbnail(pJPEGThumb + 2 + nThumbJFIFLen, nJPEGThumbStreamLen - 2 - nThumbJFIFLen, nEXIFBlockLenCorrection, sizeThumb);
+						} else {
+							nEXIFBlockLenCorrection = 0;
+						}
+						// Ownership fix: TurboJpeg::Compress allocates via libjpeg-turbo (tj3Free), not C++ new[]
+						TurboJpeg::Free(pJPEGThumb);
+					}
+					delete[] pDIBThumb;
+				}
+			}
+
+			int nTailOffset = 2 + nJFIFLength;
+			int nTailLen = nJPEGStreamLen - nTailOffset;
+			memcpy(pNewStream + 2 + nKeepJFIFLen + pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection, pTargetStream + nTailOffset, nTailLen);
+			TurboJpeg::Free(pTargetStream);
+			pTargetStream = pNewStream;
+			tjFreeNeeded = false;
+			nJPEGStreamLen = nJPEGStreamLen - nJFIFLength + nKeepJFIFLen + pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection;
+		}
 	}
 
 	// Take over existing JPEG comment from the old image
@@ -226,8 +276,8 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 	return pTargetStream;
 }
 
-// pData must point to 24 bit BGR DIB
-static bool SaveWebP(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bool bUseLosslessWEBP) {
+// pData must point to 24 bit BGR DIB (or 32 bit BGRA when bHasAlpha is true)
+static bool SaveWebP(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bool bUseLosslessWEBP, bool bHasAlpha) {
 	FILE *fptr = _tfopen(sFileName, _T("wb"));
 	if (fptr == NULL) {
 		return false;
@@ -238,8 +288,10 @@ static bool SaveWebP(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bo
 		uint8* pOutput;
 		size_t nSize;
 		int nQuality = CSettingsProvider::This().WEBPSaveQuality();
-		pOutput = (uint8*)WebpReaderWriter::Compress((uint8*)pData, nWidth, nHeight, nSize, nQuality, bUseLosslessWEBP);
-		bSuccess = fwrite(pOutput, 1, nSize, fptr) == nSize;
+		pOutput = (uint8*)WebpReaderWriter::Compress((uint8*)pData, nWidth, nHeight, nSize, nQuality, bUseLosslessWEBP, bHasAlpha);
+		if (pOutput != NULL && nSize > 0) {
+			bSuccess = fwrite(pOutput, 1, nSize, fptr) == nSize;
+		}
 		fclose(fptr);
 		WebpReaderWriter::FreeMemory(pOutput);
 	} catch(...) {
@@ -255,8 +307,8 @@ static bool SaveWebP(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bo
 	return true;
 }
 
-// pData must point to 24 bit BGR DIB
-static bool SaveQOI(LPCTSTR sFileName, void* pData, int nWidth, int nHeight) {
+// pData must point to 24 bit BGR DIB (or 32 bit BGRA when bHasAlpha is true)
+static bool SaveQOI(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bool bHasAlpha) {
 	FILE* fptr = _tfopen(sFileName, _T("wb"));
 	if (fptr == NULL) {
 		return false;
@@ -266,8 +318,10 @@ static bool SaveQOI(LPCTSTR sFileName, void* pData, int nWidth, int nHeight) {
 	try {
 		uint8* pOutput;
 		int nSize;
-		pOutput = (uint8*)QoiReaderWriter::Compress((uint8*)pData, nWidth, nHeight, nSize);
-		bSuccess = fwrite(pOutput, 1, nSize, fptr) == nSize;
+		pOutput = (uint8*)QoiReaderWriter::Compress((uint8*)pData, nWidth, nHeight, nSize, bHasAlpha);
+		if (pOutput != NULL && nSize > 0) {
+			bSuccess = fwrite(pOutput, 1, nSize, fptr) == nSize;
+		}
 		fclose(fptr);
 		QoiReaderWriter::FreeMemory(pOutput);
 	}
@@ -309,12 +363,17 @@ static int GetEncoderClsid(const WCHAR* format, CLSID* pClsid) {
    return -1;  // Failure
 }
 
-// Saves the given 24 bpp DIB data to the file name given using GDI+
-static bool SaveGDIPlus(LPCTSTR sFileName, EImageFormat eFileFormat, void* pData, int nWidth, int nHeight) {
-	Gdiplus::Bitmap* pBitmap = new Gdiplus::Bitmap(nWidth, nHeight, Helpers::DoPadding(nWidth*3, 4), PixelFormat24bppRGB, (BYTE*)pData);
+// Saves the given 24 bpp BGR (or 32 bpp straight BGRA when bHasAlpha is true) DIB data using GDI+
+static bool SaveGDIPlus(LPCTSTR sFileName, EImageFormat eFileFormat, void* pData, int nWidth, int nHeight, bool bHasAlpha, float fDpiX, float fDpiY) {
+	int nStride = bHasAlpha ? (nWidth * 4) : Helpers::DoPadding(nWidth * 3, 4);
+	Gdiplus::PixelFormat fmt = bHasAlpha ? PixelFormat32bppARGB : PixelFormat24bppRGB;
+	Gdiplus::Bitmap* pBitmap = new Gdiplus::Bitmap(nWidth, nHeight, nStride, fmt, (BYTE*)pData);
 	if (pBitmap->GetLastStatus() != Gdiplus::Ok) {
 		delete pBitmap;
 		return false;
+	}
+	if (fDpiX > 0.5f && fDpiY > 0.5f) {
+		pBitmap->SetResolution(fDpiX, fDpiY);
 	}
 
 	const wchar_t* sMIMEType = NULL;
@@ -370,12 +429,35 @@ bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, const CImageP
 		return false;
 	}
 
-	uint32 nSizeLinePadded = Helpers::DoPadding(imageSize.cx*3, 4);
-	uint32 nSizeBytes = nSizeLinePadded*imageSize.cy;
-	char* pDIB24bpp = new char[nSizeBytes];
-	CBasicProcessing::Convert32bppTo24bppDIB(imageSize.cx, imageSize.cy, pDIB24bpp, pDIB32bpp, false);
-
 	EImageFormat eFileFormat = Helpers::GetImageFormat(sFileName);
+	float fDpiX = 0.0f, fDpiY = 0.0f;
+	if (pImage->GetDensityUnits() == 1 && pImage->GetXDensity() > 0 && pImage->GetYDensity() > 0) {
+		fDpiX = (float)pImage->GetXDensity();
+		fDpiY = (float)pImage->GetYDensity();
+	} else if (pImage->GetDensityUnits() == 2 && pImage->GetXDensity() > 0 && pImage->GetYDensity() > 0) {
+		fDpiX = (float)pImage->GetXDensity() * 2.54f;
+		fDpiY = (float)pImage->GetYDensity() * 2.54f;
+	}
+
+	bool bPreserveAlpha = bFullSize && pImage->GetOriginalAlpha() != NULL &&
+		(eFileFormat == IF_PNG || eFileFormat == IF_TIFF || eFileFormat == IF_WEBP || eFileFormat == IF_QOI);
+	uint32* pBGRA32 = bPreserveAlpha ?
+		BuildStraightBGRA32((const uint32*)pDIB32bpp, pImage->GetOriginalAlpha(), imageSize.cx, imageSize.cy, pImage->GetTransparencyColor()) :
+		NULL;
+	bool bHasAlphaData = (pBGRA32 != NULL);
+
+	char* pDIB24bpp = NULL;
+	if (!bHasAlphaData) {
+		size_t nSizeLinePadded = (size_t)Helpers::DoPadding(imageSize.cx * 3, 4);
+		size_t nSizeBytes = nSizeLinePadded * (size_t)imageSize.cy;
+		pDIB24bpp = new(std::nothrow) char[nSizeBytes];
+		if (pDIB24bpp == NULL) {
+			pImage->EnableDimming(true);
+			return false;
+		}
+		CBasicProcessing::Convert32bppTo24bppDIB(imageSize.cx, imageSize.cy, pDIB24bpp, pDIB32bpp, false);
+	}
+
 	bool bSuccess = false;
 	__int64 nPixelHash = 0;
 	if (eFileFormat == IF_JPEG || eFileFormat == IF_JPEG_Embedded) {
@@ -394,12 +476,13 @@ bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, const CImageP
 			}
 		}
 	} else {
+		void* pSaveData = bHasAlphaData ? (void*)pBGRA32 : (void*)pDIB24bpp;
 		if (eFileFormat == IF_WEBP) {
-			bSuccess = SaveWebP(sFileName, pDIB24bpp, imageSize.cx, imageSize.cy, bUseLosslessWEBP);
+			bSuccess = SaveWebP(sFileName, pSaveData, imageSize.cx, imageSize.cy, bUseLosslessWEBP, bHasAlphaData);
 		} else if (eFileFormat == IF_QOI) {
-			bSuccess = SaveQOI(sFileName, pDIB24bpp, imageSize.cx, imageSize.cy);
+			bSuccess = SaveQOI(sFileName, pSaveData, imageSize.cx, imageSize.cy, bHasAlphaData);
 		} else {
-			bSuccess = SaveGDIPlus(sFileName, eFileFormat, pDIB24bpp, imageSize.cx, imageSize.cy);
+			bSuccess = SaveGDIPlus(sFileName, eFileFormat, pSaveData, imageSize.cx, imageSize.cy, bHasAlphaData, fDpiX, fDpiY);
 		}
 		if (bSuccess) {
 			CJPEGImage tempImage(imageSize.cx, imageSize.cy, pDIB32bpp, NULL, 4, 0, IF_Unknown, false, 0, 1, 0);
@@ -408,6 +491,7 @@ bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, const CImageP
 		}
 	}
 
+	delete[] pBGRA32;
 	delete[] pDIB24bpp;
 	pDIB24bpp = NULL;
 
