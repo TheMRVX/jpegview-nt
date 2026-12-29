@@ -2,6 +2,7 @@
 #include "StdAfx.h"
 #include "ImageLoadThread.h"
 #include <gdiplus.h>
+#include <memory>
 #include <thread>
 #include <vector>
 #include "JPEGImage.h"
@@ -128,6 +129,70 @@ static EImageFormat GetBitmapFormat(Gdiplus::Bitmap * pBitmap) {
 	}
 }
 
+// Extracts the alpha plane from a 32bpp BGRA buffer before blending onto background color.
+// Returns NULL if every pixel is fully opaque (0xFF), avoiding allocation for opaque images.
+// Ownership: caller takes ownership of the returned new[] buffer (pass to CJPEGImage::SetOriginalAlpha).
+static uint8* ExtractAlphaChannel(const uint32* pPixels, int nWidth, int nHeight) {
+	if (pPixels == NULL || nWidth <= 0 || nHeight <= 0) {
+		return NULL;
+	}
+	size_t nTotal = (size_t)nWidth * (size_t)nHeight;
+	bool bHasTransparency = false;
+	for (size_t i = 0; i < nTotal; i++) {
+		if ((pPixels[i] & 0xFF000000u) != 0xFF000000u) {
+			bHasTransparency = true;
+			break;
+		}
+	}
+	if (!bHasTransparency) {
+		return NULL;
+	}
+	uint8* pAlpha = new(std::nothrow) uint8[nTotal];
+	if (pAlpha == NULL) {
+		return NULL;
+	}
+	for (size_t i = 0; i < nTotal; i++) {
+		pAlpha[i] = (uint8)(pPixels[i] >> 24);
+	}
+	return pAlpha;
+}
+
+// Parses exact JFIF APP0 density fields from a JPEG buffer with strict bounds checks.
+static bool ParseJFIFDensity(const void* pBuffer, int nSize, int& nUnits, int& nXDensity, int& nYDensity) {
+	nUnits = 0;
+	nXDensity = 0;
+	nYDensity = 0;
+	const uint8* p = (const uint8*)pBuffer;
+	if (p == NULL || nSize < 18 || p[0] != 0xFF || p[1] != 0xD8) {
+		return false;
+	}
+	int idx = 2;
+	while (idx < nSize) {
+		while (idx < nSize && p[idx] == 0xFF) idx++;
+		if (idx >= nSize) return false;
+		uint8 marker = p[idx++];
+		if (marker == 0x00 || marker == 0xDA || marker == 0xD9) return false;
+		if (marker == 0x01 || marker == 0xD8 || (marker >= 0xD0 && marker <= 0xD7)) continue;
+		if (idx + 2 > nSize) return false;
+		int segLen = ((int)p[idx] << 8) | p[idx + 1];
+		if (segLen < 2 || idx + segLen > nSize) return false;
+		if (marker == 0xE0 && segLen >= 16 && memcmp(p + idx + 2, "JFIF\0", 5) == 0) {
+			int units = p[idx + 9];
+			int xDen = ((int)p[idx + 10] << 8) | p[idx + 11];
+			int yDen = ((int)p[idx + 12] << 8) | p[idx + 13];
+			if ((units == 1 || units == 2) && xDen > 0 && yDen > 0) {
+				nUnits = units;
+				nXDensity = xDen;
+				nYDensity = yDen;
+				return true;
+			}
+			return false;
+		}
+		idx += segLen;
+	}
+	return false;
+}
+
 static CJPEGImage* ConvertGDIPlusBitmapToJPEGImage(Gdiplus::Bitmap* pBitmap, int nFrameIndex, void* pEXIFData,
 	__int64 nJPEGHash, bool &isOutOfMemory, bool &isAnimatedGIF) {
 
@@ -178,17 +243,49 @@ static CJPEGImage* ConvertGDIPlusBitmapToJPEGImage(Gdiplus::Bitmap* pBitmap, int
 	delete[] pDimensionIDs;
 
 	// If there is an alpha channel in the original file we must blit the image onto a background color offscreen
-	// bitmap first to achieve proper rendering.
+	// bitmap first to achieve proper rendering, while preserving the straight alpha plane for lossless save/crop.
 	CJPEGImage* pJPEGImage = NULL;
 	Gdiplus::PixelFormat pixelFormat = pBitmap->GetPixelFormat();
-	bool bHasAlphaChannel = (pixelFormat & (PixelFormatAlpha | PixelFormatPAlpha));
+	bool bHasAlphaChannel = (pixelFormat & (PixelFormatAlpha | PixelFormatPAlpha)) != 0;
+	COLORREF bkColor = CSettingsProvider::This().ColorTransparency();
+	std::unique_ptr<uint8[]> pOrigAlpha;
 	Gdiplus::Bitmap* pBmTarget = NULL;
 	Gdiplus::Graphics* pBmGraphics = NULL;
 	Gdiplus::Bitmap* pBitmapToUse;
 	if (bHasAlphaChannel) {
+		Gdiplus::Rect alphaRect(0, 0, pBitmap->GetWidth(), pBitmap->GetHeight());
+		Gdiplus::BitmapData alphaData;
+		if (pBitmap->LockBits(&alphaRect, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &alphaData) == Gdiplus::Ok) {
+			bool bAnyTransparent = false;
+			const uint8* pSrcBase = (const uint8*)alphaData.Scan0;
+			for (int y = 0; y < alphaRect.Height && !bAnyTransparent; y++) {
+				const uint32* pRow = (const uint32*)(pSrcBase + (ptrdiff_t)y * alphaData.Stride);
+				for (int x = 0; x < alphaRect.Width; x++) {
+					if ((pRow[x] & 0xFF000000u) != 0xFF000000u) {
+						bAnyTransparent = true;
+						break;
+					}
+				}
+			}
+			if (bAnyTransparent) {
+				size_t nTotal = (size_t)alphaRect.Width * (size_t)alphaRect.Height;
+				uint8* pAlphaBuf = new(std::nothrow) uint8[nTotal];
+				if (pAlphaBuf != NULL) {
+					for (int y = 0; y < alphaRect.Height; y++) {
+						const uint32* pRow = (const uint32*)(pSrcBase + (ptrdiff_t)y * alphaData.Stride);
+						uint8* pDst = pAlphaBuf + (size_t)y * (size_t)alphaRect.Width;
+						for (int x = 0; x < alphaRect.Width; x++) {
+							pDst[x] = (uint8)(pRow[x] >> 24);
+						}
+					}
+					pOrigAlpha.reset(pAlphaBuf);
+				}
+			}
+			pBitmap->UnlockBits(&alphaData);
+		}
+
 		pBmTarget = new Gdiplus::Bitmap(pBitmap->GetWidth(), pBitmap->GetHeight(), PixelFormat32bppRGB);
 		pBmGraphics = new Gdiplus::Graphics(pBmTarget);
-		COLORREF bkColor = CSettingsProvider::This().ColorTransparency();
 		Gdiplus::SolidBrush bkBrush(Gdiplus::Color(GetRValue(bkColor), GetGValue(bkColor), GetBValue(bkColor)));
 		pBmGraphics->FillRectangle(&bkBrush, 0, 0, pBmTarget->GetWidth(), pBmTarget->GetHeight());
 		pBmGraphics->DrawImage(pBitmap, 0, 0, pBmTarget->GetWidth(), pBmTarget->GetHeight());
@@ -211,6 +308,14 @@ static CJPEGImage* ConvertGDIPlusBitmapToJPEGImage(Gdiplus::Bitmap* pBitmap, int
 		if (pDIB != NULL) {
 			pJPEGImage = new CJPEGImage(bmRect.Width, bmRect.Height, pDIB, pEXIFData, 4, nJPEGHash, eImageFormat,
 				eImageFormat == IF_GIF && nFrameCount > 1, nFrameIndex, nFrameCount, nFrameTimeMs);
+			if (pOrigAlpha) {
+				pJPEGImage->SetOriginalAlpha(pOrigAlpha.release(), bkColor);
+			}
+			float fHRes = pBitmap->GetHorizontalResolution();
+			float fVRes = pBitmap->GetVerticalResolution();
+			if (fHRes > 0.5f && fVRes > 0.5f) {
+				pJPEGImage->SetDensity(1, Helpers::RoundToInt(fHRes), Helpers::RoundToInt(fVRes));
+			}
 		}
 		pBitmapToUse->UnlockBits(&bmData);
 	} else if (lastStatus == Gdiplus::ValueOverflow) {
@@ -602,6 +707,10 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 					request->OutOfMemory = request->Image == NULL && isOutOfMemory;
 					if (request->Image != NULL) {
 						request->Image->SetJPEGComment(Helpers::GetJPEGComment(pBuffer, nFileSize));
+						int nUnits = 0, nXDen = 0, nYDen = 0;
+						if (ParseJFIFDensity(pBuffer, (int)nFileSize, nUnits, nXDen, nYDen)) {
+							request->Image->SetDensity(nUnits, nXDen, nYDen);
+						}
 					}
 					pStream->Release();
 					delete pBitmap;
@@ -611,12 +720,14 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 			}
 			if (!bUseGDIPlus || request->OutOfMemory) {
 				int nWidth, nHeight, nBPP;
+				int nDensityUnits = 0, nXDensity = 0, nYDensity = 0;
 				TJSAMP eChromoSubSampling;
 				bool bOutOfMemory;
 				// int nTicks = ::GetTickCount();
 
 				TraceLog("[JPEG] calling TurboJpeg::ReadImage  filesize=%lld", nFileSize);
-				void* pPixelData = TurboJpeg::ReadImage(nWidth, nHeight, nBPP, eChromoSubSampling, bOutOfMemory, pBuffer, nFileSize);
+				void* pPixelData = TurboJpeg::ReadImage(nWidth, nHeight, nBPP, eChromoSubSampling, bOutOfMemory, pBuffer, nFileSize,
+					&nDensityUnits, &nXDensity, &nYDensity);
 				TraceLog("[JPEG] TurboJpeg done  pPixels=%p w=%d h=%d bpp=%d subsamp=%d oom=%d",
 					pPixelData, nWidth, nHeight, nBPP, (int)eChromoSubSampling, (int)bOutOfMemory);
 
@@ -636,6 +747,7 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 					TraceLog("[JPEG] CJPEGImage ctor done  image=%p", request->Image);
 					request->Image->SetJPEGComment(Helpers::GetJPEGComment(pBuffer, nFileSize));
 					request->Image->SetJPEGChromoSampling(eChromoSubSampling);
+					request->Image->SetDensity(nDensityUnits, nXDensity, nYDensity);
 					TraceLog("[JPEG] image setup complete");
 				} else if (bOutOfMemory) {
 					TraceLog("[JPEG] OutOfMemory");
@@ -728,6 +840,9 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest * request) {
 			void* pEXIFData;
 			uint8* pPixelData = (uint8*)WebpReaderWriter::ReadImage(nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs, pEXIFData, request->OutOfMemory, pBuffer, nFileSize);
 			if (pPixelData && nBPP == 4) {
+				// Capture straight alpha before compositing onto background color (NULL when fully opaque)
+				COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+				std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
 				// Multiply alpha value into each AABBGGRR pixel
 				AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
 
@@ -735,6 +850,9 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest * request) {
 					m_sLastWebpFileName = sFileName;
 				}
 				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, nBPP, 0, IF_WEBP, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+				if (pOrigAlpha) {
+					request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+				}
 				free(pEXIFData);
 			}
 			else {
@@ -811,10 +929,16 @@ void CImageLoadThread::ProcessReadPNGRequest(CRequest* request) {
 			if (pPixelData != NULL) {
 				if (bHasAnimation)
 					m_sLastPngFileName = sFileName;
+				// Capture straight alpha before compositing onto background color (NULL when fully opaque)
+				COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+				std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
 				// Multiply alpha value into each AABBGGRR pixel
 				AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
 
 				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_PNG, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+				if (pOrigAlpha) {
+					request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+				}
 			} else {
 				DeleteCachedPngDecoder();
 				
@@ -894,10 +1018,16 @@ void CImageLoadThread::ProcessReadJXLRequest(CRequest* request) {
 			if (pPixelData != NULL) {
 				if (bHasAnimation)
 					m_sLastJxlFileName = sFileName;
+				// Capture straight alpha before compositing onto background color (NULL when fully opaque)
+				COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+				std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
 				// Multiply alpha value into each AABBGGRR pixel
 				AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
 
 				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_JXL, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+				if (pOrigAlpha) {
+					request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+				}
 				free(pEXIFData);
 			} else {
 				DeleteCachedJxlDecoder();
@@ -970,10 +1100,16 @@ void CImageLoadThread::ProcessReadAVIFRequest(CRequest* request) {
 			if (pPixelData != NULL) {
 				if (bHasAnimation)
 					m_sLastAvifFileName = sFileName;
+				// Capture straight alpha before compositing onto background color (NULL when fully opaque)
+				COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+				std::unique_ptr<uint8[]> pOrigAlpha(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
 				// Multiply alpha value into each AABBGGRR pixel
 				AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
 
 				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_AVIF, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
+				if (pOrigAlpha) {
+					request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+				}
 				free(pEXIFData);
 				bSuccess = true;
 			} else {
@@ -1030,10 +1166,19 @@ void CImageLoadThread::ProcessReadHEIFRequest(CRequest* request) {
 			void* pEXIFData;
 			uint8* pPixelData = (uint8*)HeifReader::ReadImage(nWidth, nHeight, nBPP, nFrameCount, pEXIFData, request->OutOfMemory, request->FrameIndex, pBuffer, nFileSize);
 			if (pPixelData != NULL) {
-				// Multiply alpha value into each AABBGGRR pixel
-				AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
+				std::unique_ptr<uint8[]> pOrigAlpha;
+				COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+				if (nBPP == 4) {
+					// Capture straight alpha before compositing onto background color (NULL when fully opaque)
+					pOrigAlpha.reset(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
+					// Multiply alpha value into each AABBGGRR pixel
+					AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
+				}
 
 				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, nBPP, 0, IF_HEIF, false, request->FrameIndex, nFrameCount, nFrameTimeMs);
+				if (pOrigAlpha) {
+					request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+				}
 				free(pEXIFData);
 			}
 		}
@@ -1100,11 +1245,18 @@ void CImageLoadThread::ProcessReadQOIRequest(CRequest* request) {
 			int nWidth, nHeight, nBPP;
 			void* pPixelData = QoiReaderWriter::ReadImage(nWidth, nHeight, nBPP, request->OutOfMemory, pBuffer, nFileSize);
 			if (pPixelData != NULL) {
+				std::unique_ptr<uint8[]> pOrigAlpha;
+				COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
 				if (nBPP == 4) {
+					// Capture straight alpha before compositing onto background color (NULL when fully opaque)
+					pOrigAlpha.reset(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
 					// Multiply alpha value into each AABBGGRR pixel
 					AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
 				}
 				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, NULL, nBPP, 0, IF_QOI, false, 0, 1, 0);
+				if (pOrigAlpha) {
+					request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+				}
 			}
 		}
 	} catch (...) {

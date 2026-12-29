@@ -10,12 +10,18 @@ void * TurboJpeg::ReadImage(int &width,
 					   TJSAMP &chromoSubsampling,
 					   bool &outOfMemory,
 					   const void *buffer,
-					   int sizebytes)
+					   int sizebytes,
+					   int *pDensityUnits,
+					   int *pXDensity,
+					   int *pYDensity)
 {
 	outOfMemory = false;
 	width = height = 0;
 	nchannels = 3;
 	chromoSubsampling = TJSAMP_420;
+	if (pDensityUnits != NULL) *pDensityUnits = 0;
+	if (pXDensity != NULL) *pXDensity = 0;
+	if (pYDensity != NULL) *pYDensity = 0;
 
 	tjhandle hDecoder = tj3Init(TJINIT_DECOMPRESS);
 	if (hDecoder == NULL) {
@@ -28,10 +34,14 @@ void * TurboJpeg::ReadImage(int &width,
 		width = tj3Get(hDecoder, TJPARAM_JPEGWIDTH);
 		height = tj3Get(hDecoder, TJPARAM_JPEGHEIGHT);
 		chromoSubsampling = (TJSAMP)tj3Get(hDecoder, TJPARAM_SUBSAMP);
+		if (pDensityUnits != NULL) *pDensityUnits = tj3Get(hDecoder, TJPARAM_DENSITYUNITS);
+		if (pXDensity != NULL) *pXDensity = tj3Get(hDecoder, TJPARAM_XDENSITY);
+		if (pYDensity != NULL) *pYDensity = tj3Get(hDecoder, TJPARAM_YDENSITY);
+		// Preserve 500M px ceiling on x64 per ADR-0002 to prevent 32-bit stride*height wraparound
 		if (abs((double)width * height) > MAX_IMAGE_PIXELS) {
 			outOfMemory = true;
 		} else if (width <= MAX_IMAGE_DIMENSION && height <= MAX_IMAGE_DIMENSION && chromoSubsampling != TJSAMP_UNKNOWN) {
-			pPixelData = new(std::nothrow) unsigned char[TJPAD(width * 3) * height];
+			pPixelData = new(std::nothrow) unsigned char[(size_t)TJPAD(width * 3) * (size_t)height];
 			if (pPixelData != NULL) {
 				nResult = tj3Decompress8(hDecoder, (unsigned char*)buffer, sizebytes, pPixelData, TJPAD(width * 3), TJPF_BGR);
 				if (nResult != 0) {
@@ -54,7 +64,10 @@ void * TurboJpeg::Compress(const void *source,
 					  int height,
 					  int &len,
 					  bool &outOfMemory,
-					  int quality)
+					  int quality,
+					  int densityUnits,
+					  int xDensity,
+					  int yDensity)
 {
 	outOfMemory = false;
 	len = 0;
@@ -67,6 +80,11 @@ void * TurboJpeg::Compress(const void *source,
 	size_t nCompressedLen = 0;
 	tj3Set(hEncoder, TJPARAM_SUBSAMP, TJSAMP_420);
 	tj3Set(hEncoder, TJPARAM_QUALITY, quality);
+	if (densityUnits >= 0 && densityUnits <= 2 && xDensity > 0 && yDensity > 0) {
+		tj3Set(hEncoder, TJPARAM_DENSITYUNITS, densityUnits);
+		tj3Set(hEncoder, TJPARAM_XDENSITY, xDensity);
+		tj3Set(hEncoder, TJPARAM_YDENSITY, yDensity);
+	}
 	int nResult = tj3Compress8(hEncoder, (unsigned char*)source, width, TJPAD(width * 3), height, TJPF_BGR,
 		&pJPEGCompressed, &nCompressedLen);
 	if (nResult != 0 || nCompressedLen > INT_MAX) {
@@ -77,7 +95,7 @@ void * TurboJpeg::Compress(const void *source,
 		pJPEGCompressed = NULL;
 	}
 
-	len = nCompressedLen;
+	len = (int)nCompressedLen;
 
 	tj3Destroy(hEncoder);
 

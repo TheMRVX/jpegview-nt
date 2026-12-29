@@ -96,6 +96,11 @@ CJPEGImage::CJPEGImage(int nWidth, int nHeight, void* pPixels, void* pEXIFData, 
 		m_pEXIFReader = NULL;
 	}
 
+	m_pOrigAlpha = NULL;
+	m_colorTransparency = 0;
+	m_nDensityUnits = 0;
+	m_nXDensity = 0;
+	m_nYDensity = 0;
 	m_pRawMetadata = pRawMetadata;
 
 	m_nPixelHash = nJPEGHash;
@@ -184,6 +189,8 @@ CJPEGImage::CJPEGImage(int nWidth, int nHeight, void* pPixels, void* pEXIFData, 
 CJPEGImage::~CJPEGImage(void) {
 	delete[] m_pOrigPixels;
 	m_pOrigPixels = NULL;
+	delete[] m_pOrigAlpha;
+	m_pOrigAlpha = NULL;
 	delete[] m_pDIBPixels;
 	m_pDIBPixels = NULL;
 	delete[] m_pDIBPixelsLUTProcessed;
@@ -356,6 +363,9 @@ bool CJPEGImage::RotateOriginalPixels(double dRotation, bool bAutoCrop, bool bKe
 		CSize(m_nOrigWidth, m_nOrigHeight), m_pOrigPixels, m_nOriginalChannels, CSettingsProvider::This().ColorBackground());
 	if (pRotatedPixels == NULL) return false;
 	delete[] m_pOrigPixels;
+	// Free-angle rotation introduces opaque background fill; discard optional alpha plane to prevent mismatch
+	delete[] m_pOrigAlpha;
+	m_pOrigAlpha = NULL;
 
 	m_nOrigWidth = newSize.cx;
 	m_nOrigHeight = newSize.cy;
@@ -400,6 +410,9 @@ bool CJPEGImage::TrapezoidOriginalPixels(const CTrapezoid& trapezoid, bool bAuto
 		CSize(m_nOrigWidth, m_nOrigHeight), m_pOrigPixels, m_nOriginalChannels, CSettingsProvider::This().ColorBackground());
 	if (pTransformedPixels == NULL) return false;
 	delete[] m_pOrigPixels;
+	// Trapezoid transform introduces opaque background fill; discard optional alpha plane
+	delete[] m_pOrigAlpha;
+	m_pOrigAlpha = NULL;
 
 	m_nOrigWidth = newSize.cx;
 	m_nOrigHeight = newSize.cy;
@@ -428,6 +441,8 @@ bool CJPEGImage::ResizeOriginalPixels(EResizeFilter filter, CSize newSize) {
 
 	InvalidateAllCachedPixelData();
 
+	int nAlphaSrcW = m_nOrigWidth;
+	int nAlphaSrcH = m_nOrigHeight;
 	void* pResizedPixels = m_pOrigPixels;
 	int currentWidth = m_nOrigWidth;
 	int currentHeight = m_nOrigHeight;
@@ -453,6 +468,50 @@ bool CJPEGImage::ResizeOriginalPixels(EResizeFilter filter, CSize newSize) {
 			return false;
 		delete[] pOldPixels;
 		channels = 4;
+	}
+
+	if (m_pOrigAlpha != NULL) {
+		// Resample alpha plane using size_t indexing; drop it on OOM so dimensions never mismatch
+		uint8* pNewAlpha = new(std::nothrow) uint8[(size_t)newWidth * (size_t)newHeight];
+		if (pNewAlpha != NULL) {
+			if (filter == Resize_PointFilter) {
+				for (int y = 0; y < newHeight; y++) {
+					int sy = min(nAlphaSrcH - 1, (int)(((long long)y * nAlphaSrcH) / newHeight));
+					const uint8* pSrcRow = m_pOrigAlpha + (size_t)sy * (size_t)nAlphaSrcW;
+					uint8* pDstRow = pNewAlpha + (size_t)y * (size_t)newWidth;
+					for (int x = 0; x < newWidth; x++) {
+						int sx = min(nAlphaSrcW - 1, (int)(((long long)x * nAlphaSrcW) / newWidth));
+						pDstRow[x] = pSrcRow[sx];
+					}
+				}
+			} else {
+				double scaleX = (double)nAlphaSrcW / newWidth;
+				double scaleY = (double)nAlphaSrcH / newHeight;
+				for (int y = 0; y < newHeight; y++) {
+					double fy = (y + 0.5) * scaleY - 0.5;
+					fy = max(0.0, min((double)(nAlphaSrcH - 1), fy));
+					int y0 = (int)fy;
+					int y1 = min(nAlphaSrcH - 1, y0 + 1);
+					double wy = fy - y0;
+					const uint8* pRow0 = m_pOrigAlpha + (size_t)y0 * (size_t)nAlphaSrcW;
+					const uint8* pRow1 = m_pOrigAlpha + (size_t)y1 * (size_t)nAlphaSrcW;
+					uint8* pDstRow = pNewAlpha + (size_t)y * (size_t)newWidth;
+					for (int x = 0; x < newWidth; x++) {
+						double fx = (x + 0.5) * scaleX - 0.5;
+						fx = max(0.0, min((double)(nAlphaSrcW - 1), fx));
+						int x0 = (int)fx;
+						int x1 = min(nAlphaSrcW - 1, x0 + 1);
+						double wx = fx - x0;
+						double top = pRow0[x0] * (1.0 - wx) + pRow0[x1] * wx;
+						double bot = pRow1[x0] * (1.0 - wx) + pRow1[x1] * wx;
+						int val = (int)(top * (1.0 - wy) + bot * wy + 0.5);
+						pDstRow[x] = (uint8)max(0, min(255, val));
+					}
+				}
+			}
+		}
+		delete[] m_pOrigAlpha;
+		m_pOrigAlpha = pNewAlpha;
 	}
 
 	m_nOrigWidth = newWidth;
@@ -704,6 +763,38 @@ bool CJPEGImage::VerifyRotation(const CRotationParams& rotationParams) {
 	return true;
 }
 
+void CJPEGImage::SetOriginalAlpha(uint8* pAlpha, COLORREF colorTransparency) {
+	delete[] m_pOrigAlpha;
+	m_pOrigAlpha = pAlpha;
+	m_colorTransparency = colorTransparency;
+	// Keep alpha aligned if constructor already mirrored m_pOrigPixels horizontally for EXIF tags 2/4/5/7
+	if (m_pOrigAlpha != NULL && m_bMirroredByEXIF && m_nOrigWidth > 1 && m_nOrigHeight > 0) {
+		for (int y = 0; y < m_nOrigHeight; y++) {
+			uint8* pRow = m_pOrigAlpha + (size_t)y * (size_t)m_nOrigWidth;
+			int left = 0, right = m_nOrigWidth - 1;
+			while (left < right) {
+				uint8 tmp = pRow[left];
+				pRow[left] = pRow[right];
+				pRow[right] = tmp;
+				left++;
+				right--;
+			}
+		}
+	}
+}
+
+void CJPEGImage::SetDensity(int nUnits, int nXDensity, int nYDensity) {
+	if (nUnits >= 0 && nUnits <= 2 && nXDensity > 0 && nYDensity > 0) {
+		m_nDensityUnits = nUnits;
+		m_nXDensity = nXDensity;
+		m_nYDensity = nYDensity;
+	} else {
+		m_nDensityUnits = 0;
+		m_nXDensity = 0;
+		m_nYDensity = 0;
+	}
+}
+
 bool CJPEGImage::Rotate(int nRotation) {
 	double dStartTickCount = Helpers::GetExactTickCount();
 
@@ -712,16 +803,53 @@ bool CJPEGImage::Rotate(int nRotation) {
 		return false;
 	}
 
+	int nOldW = m_nOrigWidth;
+	int nOldH = m_nOrigHeight;
 	InvalidateAllCachedPixelData();
-	void* pNewOriginalPixels = CBasicProcessing::Rotate32bpp(m_nOrigWidth, m_nOrigHeight, m_pOrigPixels, nRotation);
+	void* pNewOriginalPixels = CBasicProcessing::Rotate32bpp(nOldW, nOldH, m_pOrigPixels, nRotation);
 	if (pNewOriginalPixels == NULL) return false;
 	delete[] m_pOrigPixels;
 	m_pOrigPixels = pNewOriginalPixels;
+
+	if (m_pOrigAlpha != NULL) {
+		uint8* pNewAlpha = new(std::nothrow) uint8[(size_t)nOldW * (size_t)nOldH];
+		if (pNewAlpha != NULL) {
+			if (nRotation == 90) {
+				for (int y = 0; y < nOldH; y++) {
+					const uint8* pSrc = m_pOrigAlpha + (size_t)y * (size_t)nOldW;
+					for (int x = 0; x < nOldW; x++) {
+						pNewAlpha[(size_t)x * (size_t)nOldH + (size_t)(nOldH - 1 - y)] = pSrc[x];
+					}
+				}
+			} else if (nRotation == 270) {
+				for (int y = 0; y < nOldH; y++) {
+					const uint8* pSrc = m_pOrigAlpha + (size_t)y * (size_t)nOldW;
+					for (int x = 0; x < nOldW; x++) {
+						pNewAlpha[(size_t)(nOldW - 1 - x) * (size_t)nOldH + (size_t)y] = pSrc[x];
+					}
+				}
+			} else if (nRotation == 180) {
+				for (int y = 0; y < nOldH; y++) {
+					const uint8* pSrc = m_pOrigAlpha + (size_t)y * (size_t)nOldW;
+					uint8* pDst = pNewAlpha + (size_t)(nOldH - 1 - y) * (size_t)nOldW;
+					for (int x = 0; x < nOldW; x++) {
+						pDst[nOldW - 1 - x] = pSrc[x];
+					}
+				}
+			}
+		}
+		delete[] m_pOrigAlpha;
+		m_pOrigAlpha = pNewAlpha;
+	}
+
 	if (nRotation != 180) {
 		// swap width and height
 		int nTemp = m_nOrigWidth;
 		m_nOrigWidth = m_nOrigHeight;
 		m_nOrigHeight = nTemp;
+		int nTmpDpi = m_nXDensity;
+		m_nXDensity = m_nYDensity;
+		m_nYDensity = nTmpDpi;
 	}
 	m_rotationParams.Rotation = (m_rotationParams.Rotation + nRotation) % 360;
 
@@ -742,6 +870,30 @@ bool CJPEGImage::Mirror(bool bHorizontally) {
 	if (pNewOriginalPixels == NULL) return false;
 	delete[] m_pOrigPixels;
 	m_pOrigPixels = pNewOriginalPixels;
+
+	if (m_pOrigAlpha != NULL) {
+		uint8* pNewAlpha = new(std::nothrow) uint8[(size_t)m_nOrigWidth * (size_t)m_nOrigHeight];
+		if (pNewAlpha != NULL) {
+			if (bHorizontally) {
+				for (int y = 0; y < m_nOrigHeight; y++) {
+					const uint8* pSrc = m_pOrigAlpha + (size_t)y * (size_t)m_nOrigWidth;
+					uint8* pDst = pNewAlpha + (size_t)y * (size_t)m_nOrigWidth;
+					for (int x = 0; x < m_nOrigWidth; x++) {
+						pDst[m_nOrigWidth - 1 - x] = pSrc[x];
+					}
+				}
+			} else {
+				for (int y = 0; y < m_nOrigHeight; y++) {
+					const uint8* pSrc = m_pOrigAlpha + (size_t)y * (size_t)m_nOrigWidth;
+					uint8* pDst = pNewAlpha + (size_t)(m_nOrigHeight - 1 - y) * (size_t)m_nOrigWidth;
+					memcpy(pDst, pSrc, (size_t)m_nOrigWidth);
+				}
+			}
+		}
+		delete[] m_pOrigAlpha;
+		m_pOrigAlpha = pNewAlpha;
+	}
+
 	MarkAsDestructivelyProcessed();
 	m_bIsProcessedNoParamDB = true;
 
@@ -755,13 +907,34 @@ bool CJPEGImage::Crop(CRect cropRect) {
 		return false;
 	}
 
+	int nOldW = m_nOrigWidth;
+	int nOldH = m_nOrigHeight;
 	InvalidateAllCachedPixelData();
-	void* pNewOriginalPixels = CBasicProcessing::Crop32bpp(m_nOrigWidth, m_nOrigHeight, m_pOrigPixels, cropRect);
+	void* pNewOriginalPixels = CBasicProcessing::Crop32bpp(nOldW, nOldH, m_pOrigPixels, cropRect);
 	if (pNewOriginalPixels == NULL) {
 		return false;
 	}
 	delete[] m_pOrigPixels;
 	m_pOrigPixels = pNewOriginalPixels;
+
+	if (m_pOrigAlpha != NULL) {
+		int cropW = cropRect.Width();
+		int cropH = cropRect.Height();
+		uint8* pNewAlpha = NULL;
+		if (cropRect.left >= 0 && cropRect.top >= 0 && cropRect.right <= nOldW && cropRect.bottom <= nOldH && cropW > 0 && cropH > 0) {
+			pNewAlpha = new(std::nothrow) uint8[(size_t)cropW * (size_t)cropH];
+			if (pNewAlpha != NULL) {
+				for (int y = 0; y < cropH; y++) {
+					memcpy(pNewAlpha + (size_t)y * (size_t)cropW,
+						m_pOrigAlpha + (size_t)(cropRect.top + y) * (size_t)nOldW + (size_t)cropRect.left,
+						(size_t)cropW);
+				}
+			}
+		}
+		delete[] m_pOrigAlpha;
+		m_pOrigAlpha = pNewAlpha;
+	}
+
 	m_nOrigWidth = cropRect.Width();
 	m_nOrigHeight = cropRect.Height();
 	m_bCropped = true;

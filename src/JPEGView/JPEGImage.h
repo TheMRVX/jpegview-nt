@@ -318,6 +318,18 @@ public:
 	// Gets the metadata for RAW camera images, NULL if none
 	CRawMetadata* GetRawMetadata() { return m_pRawMetadata; }
 
+	// Takes ownership of a width*height alpha plane (new[]-allocated) captured before blending onto colorTransparency.
+	// Remains NULL for fully opaque images so memory overhead is zero when no transparency is present.
+	void SetOriginalAlpha(uint8* pAlpha, COLORREF colorTransparency);
+	const uint8* GetOriginalAlpha() const { return m_pOrigAlpha; }
+	COLORREF GetTransparencyColor() const { return m_colorTransparency; }
+
+	// Sets/gets image pixel density metadata (JFIF units: 0=none/aspect, 1=dpi, 2=dpcm).
+	void SetDensity(int nUnits, int nXDensity, int nYDensity);
+	int GetDensityUnits() const { return m_nDensityUnits; }
+	int GetXDensity() const { return m_nXDensity; }
+	int GetYDensity() const { return m_nYDensity; }
+
 	// Converts the target offset from 'center of image' based format to pixel coordinate format 
 	static CPoint ConvertOffset(CSize fullTargetSize, CSize clippingSize, CPoint targetOffset);
 
@@ -349,6 +361,11 @@ private:
 	// Original pixel data - only rotations and crop are done directly on this data because this is non-destructive
 	// The data is not modified in all other cases
 	void* m_pOrigPixels;
+	uint8* m_pOrigAlpha; // optional width*height straight alpha plane (NULL when opaque); owned via new[]/delete[]
+	COLORREF m_colorTransparency; // background color blended into m_pOrigPixels on load
+	int m_nDensityUnits; // 0=none/aspect, 1=dpi, 2=dpcm
+	int m_nXDensity;
+	int m_nYDensity;
 	void* m_pEXIFData;
 	CRawMetadata* m_pRawMetadata;
 	int m_nEXIFSize;
