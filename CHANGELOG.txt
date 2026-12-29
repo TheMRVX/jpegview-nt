@@ -2,6 +2,17 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- Added JPEG XL (JXL) write and lossless JPEG-to-JXL transcode support (#18):
+  * Replaced decoder-only x64 jxl_dec.dll/lib with full libjxl 0.12.0 +
+    brotli 1.2.1 encoder/decoder binaries (jxl.dll, jxl_cms.dll,
+    jxl_threads.dll, brotlicommon/dec/enc.dll, jxl.lib) built via
+    build-libjxl-x64.yml without downgrading pinned versions (ADR-0002).
+  * Added JxlReader::Compress (lossy/lossless sRGB with straight alpha,
+    500M px/65535 caps, new[]/delete[] ownership), JxlReader::CompressJPEG
+    (JPEG reconstruction metadata), SaveJXL, and hardened ConvertToJXL
+    (handle-based size check, chunked reads, no premature truncation).
+  * Added IDM_CONVERT_JXL menu command, JXL/JXL lossless save filters,
+    IF_JXL direct-save/alpha support, and JXLSaveQuality=85 INI setting.
 - Added Windows 10/11 dark mode, Mica backdrop, and transparent title bar (#20):
   * Added WindowsTheme loading uxtheme.dll (ordinals 133/135/136) and
     dwmapi.dll (DwmSetWindowAttribute) via LOAD_LIBRARY_SEARCH_SYSTEM32 for

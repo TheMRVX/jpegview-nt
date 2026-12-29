@@ -1548,7 +1548,7 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 				if (nCommand == IDM_SAVE_ALLOW_NO_PROMPT && sp.SaveWithoutPrompt() && !m_pCurrentImage->IsClipboardImage()) {
 					EImageFormat eFmt = Helpers::GetImageFormat(CurrentFileName(false));
 					bool bCanSaveDirectly = (eFmt == IF_JPEG || eFmt == IF_JPEG_Embedded || eFmt == IF_WindowsBMP ||
-						eFmt == IF_PNG || eFmt == IF_TIFF || eFmt == IF_WEBP || eFmt == IF_QOI);
+						eFmt == IF_PNG || eFmt == IF_TIFF || eFmt == IF_WEBP || eFmt == IF_QOI || eFmt == IF_JXL);
 					if (bCanSaveDirectly) {
 						SaveImageNoPrompt(CurrentFileName(false), true);
 					} else {
@@ -1847,6 +1847,11 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 						}
 					}
 				}
+			}
+			break;
+		case IDM_CONVERT_JXL:
+			if (m_pCurrentImage != NULL && m_pCurrentImage->GetImageFormat() == IF_JPEG && !m_pCurrentImage->IsClipboardImage()) {
+				SaveImage(true, true);
 			}
 			break;
 		case IDM_AUTO_CORRECTION:
@@ -2408,7 +2413,7 @@ void CMainDlg::OpenFile(LPCTSTR sFileName, bool bAfterStartup) {
 	this->Invalidate(FALSE);
 }
 
-bool CMainDlg::SaveImage(bool bFullSize) {
+bool CMainDlg::SaveImage(bool bFullSize, bool bJxlTranscode) {
 	if (m_bMovieMode) {
 		return false;
 	}
@@ -2421,13 +2426,16 @@ bool CMainDlg::SaveImage(bool bFullSize) {
 	} else {
 		sCurrentFile = m_sSaveDirectory + CurrentFileName(true);
 	}
+	int nSrcLastSep = max(sCurrentFile.ReverseFind(_T('\\')), sCurrentFile.ReverseFind(_T('/')));
 	int nIndexPoint = sCurrentFile.ReverseFind(_T('.'));
-	if (nIndexPoint > 0) {
+	if (nIndexPoint > nSrcLastSep && nIndexPoint > 0) {
 		sCurrentFile = sCurrentFile.Left(nIndexPoint);
-		sCurrentFile += _T("_proc");
+		if (!bJxlTranscode) {
+			sCurrentFile += _T("_proc");
+		}
 	}
 
-	CString sExtension = m_sSaveExtension;
+	CString sExtension = bJxlTranscode ? CString(_T("jxl")) : m_sSaveExtension;
 	if (sExtension.IsEmpty()) {
 		sExtension = CSettingsProvider::This().DefaultSaveFormat();
 	}
@@ -2436,13 +2444,18 @@ bool CMainDlg::SaveImage(bool bFullSize) {
 		_tcsncpy_s(fileNameBuffer.data(), fileNameBuffer.size(), sCurrentFile, fileNameBuffer.size() - 1);
 	}
 	// NOTE: this list is used in the "Edit with" registry entry in JPEGView.Setup, update that when this updates
+	LPCTSTR sFileTypes = bJxlTranscode
+		? _T("JPEG XL lossless transcode (*.jxl)|*.jxl|")
+		: _T("JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg|BMP (*.bmp)|*.bmp|PNG (*.png)|*.png|TIFF (*.tiff;*.tif)|*.tiff;*.tif|WEBP (*.webp)|*.webp|WEBP lossless (*.webp)|*.webp|JPEG XL (*.jxl)|*.jxl|JPEG XL lossless (*.jxl)|*.jxl|QOI (*.qoi)|*.qoi|");
 	CFileDialog fileDlg(FALSE, sExtension, NULL, 
 			OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY | OFN_NOREADONLYRETURN | OFN_OVERWRITEPROMPT,
-			Helpers::CReplacePipe(CString(_T("JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg|BMP (*.bmp)|*.bmp|PNG (*.png)|*.png|TIFF (*.tiff;*.tif)|*.tiff;*.tif|WEBP (*.webp)|*.webp|WEBP lossless (*.webp)|*.webp|QOI (*.qoi)|*.qoi|")) +
+			Helpers::CReplacePipe(CString(sFileTypes) +
 			CNLS::GetString(_T("All Files")) + _T("|*.*|")), m_hWnd);
 	fileDlg.m_ofn.lpstrFile = fileNameBuffer.data();
 	fileDlg.m_ofn.nMaxFile = (DWORD)fileNameBuffer.size();
-	if (sExtension.CompareNoCase(_T("bmp")) == 0) {
+	if (bJxlTranscode) {
+		fileDlg.m_ofn.nFilterIndex = 1;
+	} else if (sExtension.CompareNoCase(_T("bmp")) == 0) {
 		fileDlg.m_ofn.nFilterIndex = 2;
 	} else if (sExtension.CompareNoCase(_T("png")) == 0) {
 		fileDlg.m_ofn.nFilterIndex = 3;
@@ -2450,23 +2463,31 @@ bool CMainDlg::SaveImage(bool bFullSize) {
 		fileDlg.m_ofn.nFilterIndex = 4;
 	} else if (sExtension.CompareNoCase(_T("webp")) == 0) {
 		fileDlg.m_ofn.nFilterIndex = m_bUseLosslessWEBP ? 6 : 5;
+	} else if (sExtension.CompareNoCase(_T("jxl")) == 0) {
+		fileDlg.m_ofn.nFilterIndex = m_bUseLosslessWEBP ? 8 : 7;
 	} else if (sExtension.CompareNoCase(_T("qoi")) == 0) {
-		fileDlg.m_ofn.nFilterIndex = 7;
+		fileDlg.m_ofn.nFilterIndex = 9;
 	}
 	if (!bFullSize) {
 		fileDlg.m_ofn.lpstrTitle = CNLS::GetString(_T("Save as (in screen size/resolution)"));
 	}
 	if (IDOK == fileDlg.DoModal(m_hWnd)) {
 		m_sSaveDirectory = fileNameBuffer.data();
-		m_bUseLosslessWEBP = fileDlg.m_ofn.nFilterIndex == 6;
-		m_sSaveExtension = m_sSaveDirectory.Right(m_sSaveDirectory.GetLength() - m_sSaveDirectory.ReverseFind(_T('.')) - 1);
-		m_sSaveDirectory = m_sSaveDirectory.Left(m_sSaveDirectory.ReverseFind(_T('\\')) + 1);
-		return SaveImageNoPrompt(fileNameBuffer.data(), bFullSize);
+		int nLastSep = max(m_sSaveDirectory.ReverseFind(_T('\\')), m_sSaveDirectory.ReverseFind(_T('/')));
+		if (!bJxlTranscode) {
+			m_bUseLosslessWEBP = (fileDlg.m_ofn.nFilterIndex == 6 || fileDlg.m_ofn.nFilterIndex == 8);
+			int nDot = m_sSaveDirectory.ReverseFind(_T('.'));
+			if (nDot > nLastSep && nDot > 0) {
+				m_sSaveExtension = m_sSaveDirectory.Right(m_sSaveDirectory.GetLength() - nDot - 1);
+			}
+		}
+		m_sSaveDirectory = (nLastSep >= 0) ? m_sSaveDirectory.Left(nLastSep + 1) : _T("");
+		return SaveImageNoPrompt(fileNameBuffer.data(), bFullSize, bJxlTranscode);
 	}
 	return false;
 }
 
-bool CMainDlg::SaveImageNoPrompt(LPCTSTR sFileName, bool bFullSize) {
+bool CMainDlg::SaveImageNoPrompt(LPCTSTR sFileName, bool bFullSize, bool bJxlTranscode) {
 	if (m_bMovieMode) {
 		return false;
 	}
@@ -2475,8 +2496,16 @@ bool CMainDlg::SaveImageNoPrompt(LPCTSTR sFileName, bool bFullSize) {
 
 	HCURSOR hOldCursor = ::SetCursor(::LoadCursor(NULL, IDC_WAIT));	
 
-	if (CSaveImage::SaveImage(sFileName, m_pCurrentImage, *m_pImageProcParams, 
-		CreateDefaultProcessingFlags(), bFullSize, m_bUseLosslessWEBP)) {
+	bool result = false;
+	if (!bJxlTranscode) {
+		result = CSaveImage::SaveImage(sFileName, m_pCurrentImage, *m_pImageProcParams,
+			CreateDefaultProcessingFlags(), bFullSize, m_bUseLosslessWEBP);
+	} else {
+		// Pass full source path (CurrentFileName(false)), not file title, so transcoding works from any CWD.
+		LPCTSTR sSourceFile = CurrentFileName(false);
+		result = (sSourceFile != NULL) && CSaveImage::ConvertToJXL(sFileName, sSourceFile);
+	}
+	if (result) {
 		m_pFileList->Reload(); // maybe image is stored to current directory - needs reload
 		::SetCursor(hOldCursor);
 		Invalidate();

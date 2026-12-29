@@ -1,7 +1,7 @@
 # Plan: Upstream Stabilization & Integration Roadmap
 
 - **Specs:** [PRODUCT-SPEC.md](../specs/PRODUCT-SPEC.md), [TECHNICAL-SPEC.md](../specs/TECHNICAL-SPEC.md)
-- **Branch / Worktree:** `feat/win11-dark-mica-titlebar` (Wave 2 PR 7 `#20`; `#18` awaits `libjxl` encoder DLL rebuild)
+- **Branch / Worktree:** `feat/jxl-write-and-lossless-transcode` (Wave 2 PR 8B `#18`; final Wave 2 task before `D-02`)
 
 ## Wave 1 — Quick Wins & Safe Upstream Ports
 
@@ -58,16 +58,16 @@
   | `AC-13-02` | P0 | Boundary / Negative | `PNGWrapper` zero-initializes buffers (`calloc`), validates `fcTL` bounds, skips hidden `IDAT` without off-by-one, seeks `targetFrameIndex`, keeps `setjmp` frames pure POD; `AVIFWrapper` enforces dimension/500M-px caps. | `Build Release\|x64`, `CodeQL` |
   | `AC-13-03` | P0 | Happy / Boundary | Double-buffered `OnPaint`, synchronous `AdjustWindowToImage`, `m_backBrush` on `WM_CTLCOLORDLG`/pre-first-paint/`m_bLockPaint`, hidden fullscreen until positioned, guarded `UpdateWindow()`. | `Build Release\|x64`, `CodeQL` |
 
-- [ ] **T-07: Selectively port Wave 2 features** (Issues `#16`–`#20`)
+- [x] **T-07: Selectively port Wave 2 features** (Issues `#16`–`#20`)
   - **Priority:** Could
-  - **Files:** `TJPEGWrapper`/`SaveImage` (`#16`), `DDSWrapper`/`BcnDecode` (`#17`), `JXLWrapper` write API without downgrading DLLs (`#18`), `JPEGView.cpp` `/converttojpeg` (`#19`), `TitleBarPanel` (`#20`)
+  - **Files:** `TJPEGWrapper`/`SaveImage` (`#16`), `DDSWrapper`/`BcnDecode` (`#17`), `JXLWrapper` write API + rebuilt `libjxl 0.12.0`/`brotli 1.2.1` x64 DLLs (`#18`), `JPEGView.cpp` `/converttojpeg` (`#19`), `TitleBarPanel`/`WindowsTheme` (`#20`)
   - **Scope:**
     - [x] `#16`: Preserve source JPEG quality (zigzag-aware DQT estimation) and chroma subsampling on save (`JPEGSaveQuality=0` default) (PR `#35`, merged).
     - [x] `#17`: Add self-contained DirectDraw Surface (`.dds`) decoding via `DDSWrapper` + hardened public-domain (CC0) `BcnDecode` (PR `#36`, merged).
-    - [ ] `#18`: Blocked on rebuilding `jxl.dll`/`jxl.lib`/`jxl_cms.dll`/`brotlienc.dll` from pinned `libjxl 0.12.0` + `brotli v1.2.1` (bundled binaries are decoder-only `jxl_dec.lib`).
+    - [x] `#18`: Rebuild full `libjxl 0.12.0` + `brotli 1.2.1` x64 encoder/decoder DLLs via `build-libjxl-x64.yml` (PR `#39`/`#40`, run `52484888103`) and port hardened JXL write (lossy/lossless + straight alpha) and lossless JPEG-to-JXL transcode (`feat/jxl-write-and-lossless-transcode`).
     - [x] `#19`: Add headless `/converttojpeg` CLI mode for HEIC/HEIF/HIF, WebP, and other non-JPEG formats with portable sRGB output, EXIF orientation normalization, overwrite protection, and `/quiet` flag (PR `#37`, merged).
-    - [x] `#20`: Add Windows 10/11 dark mode, Windows 11 non-client Mica backdrop (`WindowsTheme.*`), and toggleable transparent title bar (`TitleBarPanel*`) (`feat/win11-dark-mica-titlebar`).
-  - **Verify:** `AC-17-01`–`AC-17-04`; `Build Release|x64`, `CodeQL (c-cpp)`, and `Docs CI` green.
+    - [x] `#20`: Add Windows 10/11 dark mode, Windows 11 non-client Mica backdrop (`WindowsTheme.*`), and toggleable transparent title bar (`TitleBarPanel*`) (PR `#38`, merged).
+  - **Verify:** `AC-17-01`–`AC-17-04`, `AC-18-01`–`AC-18-04`, `AC-19-01`–`AC-19-04`, `AC-20-01`–`AC-20-04`; `Build Release|x64`, `CodeQL (c-cpp)`, `Gitleaks`, and `Docs CI` green.
 
   | AC-ID | Priority | Condition | Requirement | Verification |
   | --- | --- | --- | --- | --- |
@@ -75,6 +75,10 @@
   | `AC-17-02` | P0 | Boundary | Non-multiple-of-4 BC1–BC7 dimensions (`1x1`, `3x5`, `5x3`, `7x9`) clip per pixel with `size_t` indexing; `BC4`/`BC5`/`BC6H` emit opaque alpha (`255`); `DXT2`/`DXT4` unpremultiply alpha before `ExtractAlphaChannel`. | ASan/UBSan BCn harness, `Build Release\|x64`, `CodeQL` |
   | `AC-17-03` | P0 | Negative | Malformed headers (`dwSize != 124`, `pixelFormat.dwSize != 32`), zero/oversized dimensions (`> 65535` or `> 500M` px per ADR-0002), truncated files (checked against `remainingBytes` before allocation), invalid BC6H mode `0x1F`, NaN/Inf half-floats, and `mask == 0` / high-bit masks never crash, overflow, or invoke UB. | ASan/UBSan BCn harness, `Build Release\|x64`, `CodeQL` |
   | `AC-17-04` | P1 | Integration | `.dds` is detected by magic bytes (`"DDS "`) and extension (`Helpers::GetImageFormat`, `FileList`, `FileExtensionsDlg`), uses `new(std::nothrow)[]`/`delete[]` ownership matching `~CJPEGImage()`, and preserves straight alpha on `CImageLoadThread`. | `Build Release\|x64`, `CodeQL`, `Docs CI` |
+  | `AC-18-01` | P0 | Happy | Rebuilt `libjxl 0.12.0` + `brotli 1.2.1` x64 `jxl.dll`/`jxl_cms.dll`/`brotlienc.dll`/`jxl.lib` (no downgrade per ADR-0002) link cleanly in `Release\|x64` with `jxl.dll` delay-loaded and all 6 DLLs copied to output. | `build-libjxl-x64.yml` run `52484888103`, `Build Release\|x64`, `CodeQL` |
+  | `AC-18-02` | P0 | Happy | `JxlReader::Compress` and `SaveJXL` encode 24-bit BGR and 32-bit straight-BGRA images to lossy (`JXLSaveQuality=85`, distance clamped `>= 0.1f`) or lossless (`uses_original_profile=JXL_TRUE`, `JxlEncoderSetFrameLossless`) sRGB JXL with alpha preservation. | `Build Release\|x64`, `CodeQL` |
+  | `AC-18-03` | P0 | Happy / Boundary | `IDM_CONVERT_JXL` / `CSaveImage::ConvertToJXL` / `JxlReader::CompressJPEG` losslessly transcode source JPEG (`CurrentFileName(false)`) with `JxlEncoderStoreJPEGMetadata(JXL_TRUE)` without truncating or overwriting the source file, respecting `MAX_JPEG_FILE_SIZE` and 500M px / 65535 dimension caps. | `Build Release\|x64`, `CodeQL` |
+  | `AC-18-04` | P1 | Integration | `JXLSaveQuality=85` and `DefaultSaveFormat` comment maintain exact `JPEGView.ini`/`JPEGView.ini.tpl` parity; `IDM_CONVERT_JXL` registered in `resource.h`, `JPEGView.rc`, and `symbols.km`; `bCanSaveDirectly` supports `IF_JXL`. | INI parity check, `Docs CI` |
   | `AC-19-01` | P0 | Happy | `/converttojpeg` converts HEIC/HEIF/HIF, WebP, and other non-JPEG inputs to JPEG beside the source without creating a viewer window or forwarding to an existing single instance. | `Build Release\|x64`, `CodeQL` |
   | `AC-19-02` | P0 | Happy | Output JPEGs target portable standard sRGB (`ICCProfileTransform::ForceSRGBOutput(true)`), preserve EXIF metadata with upright orientation (`1`), and respect `JPEGSaveQuality`. | `Build Release\|x64`, `CodeQL` |
   | `AC-19-03` | P0 | Boundary / Negative | Existing target files never overwrite (numbered suffix bounded to `10000`); dot-in-directory paths stay intact; `/ini` values and switches are skipped; directories, JPEGs, and empty args fail cleanly with exit code `1`; `/quiet`/`/silent` suppresses error dialogs. | `Build Release\|x64`, `CodeQL` |
