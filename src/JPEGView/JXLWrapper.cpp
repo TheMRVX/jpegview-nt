@@ -3,8 +3,13 @@
 #include "JXLWrapper.h"
 #include "jxl/decode.h"
 #include "jxl/decode_cxx.h"
+#include "jxl/encode.h"
+#include "jxl/encode_cxx.h"
+#include "jxl/thread_parallel_runner.h"
+#include "jxl/thread_parallel_runner_cxx.h"
 #include "jxl/resizable_parallel_runner.h"
 #include "jxl/resizable_parallel_runner_cxx.h"
+#include "Helpers.h"
 #include "MaxImageDef.h"
 #include "ICCProfileTransform.h"
 #include "SettingsProvider.h"
@@ -398,4 +403,214 @@ void JxlReader::DeleteCacheIfFile(const wchar_t* fileName) {
 	if (MatchesCachedJxlFile(fileName, cache.fileName)) {
 		DeleteCacheInternal();
 	}
+}
+
+static void* DoCompress(JxlEncoder* enc, size_t& len) {
+	len = 0;
+	if (enc == NULL) {
+		return NULL;
+	}
+
+	std::vector<uint8_t> compressed;
+	JxlEncoderStatus process_result = JXL_ENC_NEED_MORE_OUTPUT;
+	size_t finalSize = 0;
+	try {
+		compressed.resize(65536);
+		uint8_t* next_out = compressed.data();
+		size_t avail_out = compressed.size();
+		while (process_result == JXL_ENC_NEED_MORE_OUTPUT) {
+			process_result = JxlEncoderProcessOutput(enc, &next_out, &avail_out);
+			if (process_result == JXL_ENC_NEED_MORE_OUTPUT) {
+				size_t offset = (size_t)(next_out - compressed.data());
+				// Guard against size_t wraparound before doubling the output buffer.
+				if (compressed.size() > (size_t)-1 / 2) {
+					return NULL;
+				}
+				compressed.resize(compressed.size() * 2);
+				next_out = compressed.data() + offset;
+				avail_out = compressed.size() - offset;
+			}
+		}
+		finalSize = (size_t)(next_out - compressed.data());
+	} catch (const std::bad_alloc&) {
+		return NULL;
+	}
+
+	if (process_result != JXL_ENC_SUCCESS || finalSize == 0) {
+		return NULL;
+	}
+
+	// Allocated with new[] so JxlReader::Free() releases with matching delete[].
+	uint8_t* pOutput = new(std::nothrow) uint8_t[finalSize];
+	if (pOutput == NULL) {
+		return NULL;
+	}
+	memcpy(pOutput, compressed.data(), finalSize);
+	len = finalSize;
+	return pOutput;
+}
+
+// based on https://github.com/libjxl/libjxl/blob/main/examples/encode_oneshot.cc
+void* JxlReader::Compress(const void* buffer,
+	int width,
+	int height,
+	size_t& len,
+	int quality,
+	bool lossless,
+	bool hasAlpha) {
+
+	len = 0;
+	// Enforce MAX_IMAGE_DIMENSION and 500M px x64 cap (ADR-0002) before allocation.
+	if (buffer == NULL || width <= 0 || height <= 0 ||
+		width > (int)MAX_IMAGE_DIMENSION || height > (int)MAX_IMAGE_DIMENSION ||
+		(double)width * (double)height > (double)MAX_IMAGE_PIXELS) {
+		return NULL;
+	}
+
+	auto enc = JxlEncoderMake(nullptr);
+	auto runner = JxlThreadParallelRunnerMake(
+		nullptr,
+		JxlThreadParallelRunnerDefaultNumWorkerThreads());
+	if (!enc || !runner) {
+		return NULL;
+	}
+	if (JXL_ENC_SUCCESS != JxlEncoderSetParallelRunner(enc.get(),
+		JxlThreadParallelRunner,
+		runner.get())) {
+		return NULL;
+	}
+
+	const uint32_t numChannels = hasAlpha ? 4u : 3u;
+	JxlPixelFormat pixel_format = { numChannels, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0 };
+
+	JxlBasicInfo basic_info;
+	JxlEncoderInitBasicInfo(&basic_info);
+	basic_info.xsize = (uint32_t)width;
+	basic_info.ysize = (uint32_t)height;
+	basic_info.bits_per_sample = 8;
+	basic_info.exponent_bits_per_sample = 0;
+	basic_info.num_color_channels = 3;
+	// Lossless encoding requires uses_original_profile=JXL_TRUE to bypass XYB conversion.
+	basic_info.uses_original_profile = lossless ? JXL_TRUE : JXL_FALSE;
+	if (hasAlpha) {
+		basic_info.num_extra_channels = 1;
+		basic_info.alpha_bits = 8;
+		basic_info.alpha_exponent_bits = 0;
+		basic_info.alpha_premultiplied = JXL_FALSE;
+	}
+	if (JXL_ENC_SUCCESS != JxlEncoderSetBasicInfo(enc.get(), &basic_info)) {
+		return NULL;
+	}
+
+	if (hasAlpha) {
+		JxlExtraChannelInfo alpha_info;
+		JxlEncoderInitExtraChannelInfo(JXL_CHANNEL_ALPHA, &alpha_info);
+		alpha_info.bits_per_sample = 8;
+		alpha_info.exponent_bits_per_sample = 0;
+		alpha_info.alpha_premultiplied = JXL_FALSE;
+		if (JXL_ENC_SUCCESS != JxlEncoderSetExtraChannelInfo(enc.get(), 0, &alpha_info)) {
+			return NULL;
+		}
+	}
+
+	JxlColorEncoding color_encoding = {};
+	JxlColorEncodingSetToSRGB(&color_encoding, JXL_FALSE);
+	if (JXL_ENC_SUCCESS != JxlEncoderSetColorEncoding(enc.get(), &color_encoding)) {
+		return NULL;
+	}
+
+	JxlEncoderFrameSettings* frame_settings = JxlEncoderFrameSettingsCreate(enc.get(), NULL);
+	if (frame_settings == NULL) {
+		return NULL;
+	}
+	if (lossless) {
+		if (JXL_ENC_SUCCESS != JxlEncoderSetFrameLossless(frame_settings, JXL_TRUE)) {
+			return NULL;
+		}
+	} else {
+		int clampedQuality = (quality < 0) ? 0 : ((quality > 100) ? 100 : quality);
+		float distance = JxlEncoderDistanceFromQuality((float)clampedQuality);
+		if (distance < 0.1f) {
+			distance = 0.1f; // prevent near-lossless runaway file size
+		}
+		if (JXL_ENC_SUCCESS != JxlEncoderSetFrameDistance(frame_settings, distance)) {
+			return NULL;
+		}
+	}
+
+	// Convert 4-byte-padded BGR (or packed straight BGRA) to tightly packed RGB(A) with size_t strides.
+	const size_t srcStride = hasAlpha ? (size_t)width * 4u : (size_t)Helpers::DoPadding(width * 3, 4);
+	const size_t dstStride = (size_t)width * (size_t)numChannels;
+	if (dstStride > (size_t)-1 / (size_t)height) {
+		return NULL;
+	}
+	const size_t dstSize = dstStride * (size_t)height;
+	std::vector<uint8_t> rgbBuffer;
+	try {
+		rgbBuffer.resize(dstSize);
+	} catch (const std::bad_alloc&) {
+		return NULL;
+	}
+
+	const uint8_t* srcBytes = static_cast<const uint8_t*>(buffer);
+	for (int y = 0; y < height; y++) {
+		const uint8_t* srcRow = srcBytes + (size_t)y * srcStride;
+		uint8_t* dstRow = rgbBuffer.data() + (size_t)y * dstStride;
+		for (int x = 0; x < width; x++) {
+			size_t si = (size_t)x * (size_t)numChannels;
+			dstRow[si + 0] = srcRow[si + 2];
+			dstRow[si + 1] = srcRow[si + 1];
+			dstRow[si + 2] = srcRow[si + 0];
+			if (hasAlpha) {
+				dstRow[si + 3] = srcRow[si + 3];
+			}
+		}
+	}
+
+	if (JXL_ENC_SUCCESS != JxlEncoderAddImageFrame(frame_settings, &pixel_format, rgbBuffer.data(), rgbBuffer.size())) {
+		return NULL;
+	}
+	JxlEncoderCloseInput(enc.get());
+	rgbBuffer.clear();
+	rgbBuffer.shrink_to_fit();
+
+	return DoCompress(enc.get(), len);
+}
+
+void* JxlReader::CompressJPEG(const void* buffer, size_t input_len, size_t& output_len) {
+	output_len = 0;
+	if (buffer == NULL || input_len == 0 || input_len > (size_t)MAX_JPEG_FILE_SIZE) {
+		return NULL;
+	}
+
+	auto enc = JxlEncoderMake(nullptr);
+	auto runner = JxlThreadParallelRunnerMake(
+		nullptr,
+		JxlThreadParallelRunnerDefaultNumWorkerThreads());
+	if (!enc || !runner) {
+		return NULL;
+	}
+	if (JXL_ENC_SUCCESS != JxlEncoderSetParallelRunner(enc.get(),
+		JxlThreadParallelRunner,
+		runner.get())) {
+		return NULL;
+	}
+
+	JxlEncoderFrameSettings* frame_settings = JxlEncoderFrameSettingsCreate(enc.get(), NULL);
+	if (frame_settings == NULL) {
+		return NULL;
+	}
+	if (JXL_ENC_SUCCESS != JxlEncoderStoreJPEGMetadata(enc.get(), JXL_TRUE)) {
+		return NULL;
+	}
+	if (JXL_ENC_SUCCESS != JxlEncoderAddJPEGFrame(frame_settings, static_cast<const uint8_t*>(buffer), input_len)) {
+		return NULL;
+	}
+	JxlEncoderCloseInput(enc.get());
+
+	return DoCompress(enc.get(), output_len);
+}
+
+void JxlReader::Free(void* buffer) {
+	delete[] static_cast<uint8_t*>(buffer);
 }

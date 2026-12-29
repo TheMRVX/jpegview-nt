@@ -33,6 +33,25 @@ public:
 	static void DeleteCache();
 	static void DeleteCacheIfFile(const wchar_t* fileName);
 
+	// Encodes 24-bit BGR DIB (4-byte-padded rows, hasAlpha == false) or
+	// 32-bit straight BGRA DIB (hasAlpha == true) to JPEG XL.
+	// Caller must free returned buffer with JxlReader::Free().
+	static void* Compress(const void* buffer,
+		int width,
+		int height,
+		size_t& len,
+		int quality,
+		bool lossless,
+		bool hasAlpha = false);
+
+	// Losslessly transcodes a JPEG codestream into a JPEG XL container with
+	// JPEG reconstruction metadata enabled. Caller must free with JxlReader::Free().
+	static void* CompressJPEG(const void* buffer,
+		size_t input_len,
+		size_t& output_len);
+
+	static void Free(void* buffer);
+
 private:
 	struct jxl_cache;
 	static jxl_cache cache;

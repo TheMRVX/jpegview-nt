@@ -18,7 +18,11 @@ public:
 
 	// Saves processed image in current window size as displayed on screen. Creates no parameter DB entry for the saved image.
 	// The file format is derived from the file ending of the specified file name.
+	// bUseLosslessWEBP enables lossless compression when saving WebP or JXL files.
 	static bool SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, bool bUseLosslessWEBP);
+
+	// Losslessly transcodes a JPEG file on disk into a JPEG XL file.
+	static bool ConvertToJXL(LPCTSTR sJxlFile, LPCTSTR sJpegFile);
 
 private:
 	CSaveImage(void);

@@ -8,8 +8,11 @@
 #include "EXIFReader.h"
 #include "TJPEGWrapper.h"
 #include "WEBPWrapper.h"
+#include "JXLWrapper.h"
 #include "QOIWrapper.h"
+#include "MaxImageDef.h"
 #include <gdiplus.h>
+#include <vector>
 
 //////////////////////////////////////////////////////////////////////////////////////////////
 // Helpers
@@ -308,6 +311,43 @@ static bool SaveWebP(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bo
 	return true;
 }
 
+// pData must point to 24 bit BGR DIB (or 32 bit straight BGRA when bHasAlpha is true)
+static bool SaveJXL(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bool bUseLosslessJXL, bool bHasAlpha) {
+	uint8* pOutput = NULL;
+	size_t nSize = 0;
+	try {
+		int nQuality = CSettingsProvider::This().JXLSaveQuality();
+		pOutput = (uint8*)JxlReader::Compress((uint8*)pData, nWidth, nHeight, nSize, nQuality, bUseLosslessJXL, bHasAlpha);
+	} catch (...) {
+		JxlReader::Free(pOutput);
+		return false;
+	}
+
+	if (pOutput == NULL || nSize == 0) {
+		JxlReader::Free(pOutput);
+		return false;
+	}
+
+	// Open the destination file only after encoding succeeds so failures never truncate it.
+	FILE* fptr = _tfopen(sFileName, _T("wb"));
+	if (fptr == NULL) {
+		JxlReader::Free(pOutput);
+		return false;
+	}
+
+	bool bSuccess = fwrite(pOutput, 1, nSize, fptr) == nSize;
+	fclose(fptr);
+	JxlReader::Free(pOutput);
+
+	// delete partial file if no success
+	if (!bSuccess) {
+		_tunlink(sFileName);
+		return false;
+	}
+
+	return true;
+}
+
 // pData must point to 24 bit BGR DIB (or 32 bit BGRA when bHasAlpha is true)
 static bool SaveQOI(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bool bHasAlpha) {
 	FILE* fptr = _tfopen(sFileName, _T("wb"));
@@ -441,7 +481,7 @@ bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, const CImageP
 	}
 
 	bool bPreserveAlpha = bFullSize && pImage->GetOriginalAlpha() != NULL &&
-		(eFileFormat == IF_PNG || eFileFormat == IF_TIFF || eFileFormat == IF_WEBP || eFileFormat == IF_QOI);
+		(eFileFormat == IF_PNG || eFileFormat == IF_TIFF || eFileFormat == IF_WEBP || eFileFormat == IF_QOI || eFileFormat == IF_JXL);
 	uint32* pBGRA32 = bPreserveAlpha ?
 		BuildStraightBGRA32((const uint32*)pDIB32bpp, pImage->GetOriginalAlpha(), imageSize.cx, imageSize.cy, pImage->GetTransparencyColor()) :
 		NULL;
@@ -489,6 +529,8 @@ bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, const CImageP
 		void* pSaveData = bHasAlphaData ? (void*)pBGRA32 : (void*)pDIB24bpp;
 		if (eFileFormat == IF_WEBP) {
 			bSuccess = SaveWebP(sFileName, pSaveData, imageSize.cx, imageSize.cy, bUseLosslessWEBP, bHasAlphaData);
+		} else if (eFileFormat == IF_JXL) {
+			bSuccess = SaveJXL(sFileName, pSaveData, imageSize.cx, imageSize.cy, bUseLosslessWEBP, bHasAlphaData);
 		} else if (eFileFormat == IF_QOI) {
 			bSuccess = SaveQOI(sFileName, pSaveData, imageSize.cx, imageSize.cy, bHasAlphaData);
 		} else {
@@ -525,4 +567,77 @@ bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, bool bUseLoss
 {
 	CImageProcessingParams paramsNotUsed;
 	return SaveImage(sFileName, pImage, paramsNotUsed, PFLAG_None, false, bUseLosslessWEBP, false);
+}
+
+bool CSaveImage::ConvertToJXL(LPCTSTR sJxlFile, LPCTSTR sJpegFile) {
+	if (sJxlFile == NULL || sJpegFile == NULL || _tcsicmp(sJxlFile, sJpegFile) == 0) {
+		return false;
+	}
+
+	HANDLE hFile = ::CreateFile(sJpegFile, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		return false;
+	}
+
+	uint8* pOutput = NULL;
+	size_t nSize = 0;
+	try {
+		// Query size from the open handle (avoids TOCTOU) and enforce MAX_JPEG_FILE_SIZE.
+		__int64 nFileSize64 = Helpers::GetFileSize(hFile);
+		if (nFileSize64 <= 0 || nFileSize64 > (__int64)MAX_JPEG_FILE_SIZE) {
+			::CloseHandle(hFile);
+			return false;
+		}
+
+		const size_t nFileSize = (size_t)nFileSize64;
+		std::vector<uint8_t> jpegData(nFileSize);
+		size_t totalRead = 0;
+		const DWORD maxChunk = 0x10000000u; // 256 MiB chunk avoids DWORD truncation on large reads
+		while (totalRead < nFileSize) {
+			size_t remaining = nFileSize - totalRead;
+			DWORD toRead = (remaining > (size_t)maxChunk) ? maxChunk : (DWORD)remaining;
+			DWORD bytesRead = 0;
+			if (!::ReadFile(hFile, jpegData.data() + totalRead, toRead, &bytesRead, NULL) || bytesRead == 0) {
+				::CloseHandle(hFile);
+				return false;
+			}
+			totalRead += (size_t)bytesRead;
+		}
+		::CloseHandle(hFile);
+		hFile = INVALID_HANDLE_VALUE;
+
+		pOutput = (uint8*)JxlReader::CompressJPEG(jpegData.data(), jpegData.size(), nSize);
+		jpegData.clear();
+		jpegData.shrink_to_fit();
+	} catch (...) {
+		if (hFile != INVALID_HANDLE_VALUE) {
+			::CloseHandle(hFile);
+		}
+		JxlReader::Free(pOutput);
+		return false;
+	}
+
+	if (pOutput == NULL || nSize == 0) {
+		JxlReader::Free(pOutput);
+		return false;
+	}
+
+	// Open the destination file only after transcoding succeeds so failures never truncate it.
+	FILE* fptr = _tfopen(sJxlFile, _T("wb"));
+	if (fptr == NULL) {
+		JxlReader::Free(pOutput);
+		return false;
+	}
+
+	bool bSuccess = fwrite(pOutput, 1, nSize, fptr) == nSize;
+	fclose(fptr);
+	JxlReader::Free(pOutput);
+
+	// delete partial file if no success
+	if (!bSuccess) {
+		_tunlink(sJxlFile);
+		return false;
+	}
+
+	return true;
 }
