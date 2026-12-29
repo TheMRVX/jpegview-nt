@@ -282,7 +282,7 @@ BEGIN
         BEGIN
             MENUITEM "_empty_",                     IDM_ABOUT
         END
-        MENUITEM "Save processed image...\t0x5de", IDM_SAVE
+        MENUITEM "Save processed image...",     IDM_SAVE_ALLOW_NO_PROMPT
         MENUITEM "Reload image",                IDM_RELOAD
         MENUITEM "Open containing folder in Explorer", IDM_EXPLORE
         MENUITEM "Print image...",              IDM_PRINT

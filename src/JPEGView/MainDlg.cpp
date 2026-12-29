@@ -255,8 +255,10 @@ CMainDlg::CMainDlg(bool bForceFullScreen) {
 	m_nMonitor = 0;
 	m_monitorRect = CRect(0, 0, 0, 0);
 	m_windowRectOnClose = CRect(0, 0, 0, 0);
+	m_bWindowMaximizedOnClose = false;
+	m_bMaximizedBeforeFullScreen = m_bFullScreenMode && (sp.DefaultMaximized() || (sp.StickyWindowSize() && sp.StickyWindowMaximized()));
 	m_bMouseOn = false;
-	m_bKeepParametersBeforeAnimation = false;
+	m_eProcFlagsBeforeAnimation = PFLAG_None;
 	m_bIsAnimationPlaying = false;
 	m_nLastAnimationOffset = 0;
 	m_nExpectedNextAnimationTickCount = 0;
@@ -403,12 +405,12 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 	m_pJPEGProvider = new CJPEGProvider(m_hWnd, nNumThreads, nReadAheadBuffers);
 	m_pCurrentImage = m_pJPEGProvider->RequestImage(m_pFileList, CJPEGProvider::FORWARD,
 		m_pFileList->Current(), 0, CreateProcessParams(!m_bFullScreenMode), m_bOutOfMemoryLastImage, m_bExceptionErrorLastImage);
-	if (m_pCurrentImage != NULL && m_pCurrentImage->IsAnimation()) {
-		StartAnimation();
-	}
 	m_nLastLoadError = GetLoadErrorAfterOpenFile();
 	CheckIfApplyAutoFitWndToImage(true);
 	AfterNewImageLoaded(true, true, false); // synchronize to per image parameters
+	if (m_pCurrentImage != NULL && m_pCurrentImage->IsAnimation()) {
+		StartAnimation();
+	}
 
 	if (!m_bFullScreenMode) {
 		// Window mode, set correct window size
@@ -419,7 +421,7 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 		} else {
 			AdjustWindowToImage(true);
 		}
-		if (sp.DefaultMaximized()) {
+		if (sp.DefaultMaximized() || (sp.StickyWindowSize() && sp.StickyWindowMaximized())) {
 			this->ShowWindow(SW_MAXIMIZE);
 		}
 	} else {
@@ -758,7 +760,7 @@ LRESULT CMainDlg::OnLoadFileAsynch(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lPar
 }
 
 LRESULT CMainDlg::OnClose(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& bHandled) {
-	GetWindowRect(m_windowRectOnClose);
+	CaptureWindowPlacementOnClose();
 	bHandled = FALSE;
 	return 0;
 }
@@ -1117,7 +1119,8 @@ LRESULT CMainDlg::OnTimer(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, BOOL&
 					::SetTimer(this->m_hWnd, SLIDESHOW_TIMER_EVENT_ID, m_nCurrentTimeout, NULL);
 				}
 			}
-			GotoImage((wParam == ANIMATION_TIMER_EVENT_ID) ? POS_NextAnimation : POS_NextSlideShow, NO_REMOVE_KEY_MSG);
+			GotoImage((wParam == ANIMATION_TIMER_EVENT_ID) ? POS_NextAnimation : POS_NextSlideShow,
+				(wParam == ANIMATION_TIMER_EVENT_ID) ? (KEEP_PARAMETERS | NO_REMOVE_KEY_MSG) : NO_REMOVE_KEY_MSG);
 			if (wParam == SLIDESHOW_TIMER_EVENT_ID && UseSlideShowTransitionEffect()) {
 				AnimateTransition();
 			}
@@ -1242,7 +1245,7 @@ LRESULT CMainDlg::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 	if (!bCanDoLosslessJPEGTransform) ::EnableMenuItem(hMenuTrackPopup, SUBMENU_POS_TRANSFORM_LOSSLESS, MF_BYPOSITION | MF_GRAYED);
 
 	if (m_pCurrentImage == NULL) {
-		::EnableMenuItem(hMenuTrackPopup, IDM_SAVE, MF_BYCOMMAND | MF_GRAYED);
+		::EnableMenuItem(hMenuTrackPopup, IDM_SAVE_ALLOW_NO_PROMPT, MF_BYCOMMAND | MF_GRAYED);
 		::EnableMenuItem(hMenuTrackPopup, IDM_RELOAD, MF_BYCOMMAND | MF_GRAYED);
 		//::EnableMenuItem(hMenuTrackPopup, IDM_EXPLORE, MF_BYCOMMAND | MF_GRAYED);  // can still show path to an image which could not be loaded.  If file doesn't exist, nothing happens anyways
 		::EnableMenuItem(hMenuTrackPopup, IDM_PRINT, MF_BYCOMMAND | MF_GRAYED);
@@ -1281,7 +1284,7 @@ LRESULT CMainDlg::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 		::DeleteMenu(hMenuTrackPopup, SUBMENU_POS_OPENWITH, MF_BYPOSITION);
 	}
 	if (m_bMovieMode) {
-		::EnableMenuItem(hMenuTrackPopup, IDM_SAVE, MF_BYCOMMAND | MF_GRAYED);
+		::EnableMenuItem(hMenuTrackPopup, IDM_SAVE_ALLOW_NO_PROMPT, MF_BYCOMMAND | MF_GRAYED);
 		::EnableMenuItem(hMenuTrackPopup, IDM_RELOAD, MF_BYCOMMAND | MF_GRAYED);
 		::EnableMenuItem(hMenuTrackPopup, IDM_PRINT, MF_BYCOMMAND | MF_GRAYED);
 		::EnableMenuItem(hMenuTrackPopup, IDM_BATCH_COPY, MF_BYCOMMAND | MF_GRAYED);
@@ -1401,7 +1404,14 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 		case IDM_SAVE_ALLOW_NO_PROMPT:
 			if (m_pCurrentImage != NULL) {
 				if (nCommand == IDM_SAVE_ALLOW_NO_PROMPT && sp.SaveWithoutPrompt() && !m_pCurrentImage->IsClipboardImage()) {
-					SaveImageNoPrompt(CurrentFileName(false), true);
+					EImageFormat eFmt = Helpers::GetImageFormat(CurrentFileName(false));
+					bool bCanSaveDirectly = (eFmt == IF_JPEG || eFmt == IF_JPEG_Embedded || eFmt == IF_WindowsBMP ||
+						eFmt == IF_PNG || eFmt == IF_TIFF || eFmt == IF_WEBP || eFmt == IF_QOI);
+					if (bCanSaveDirectly) {
+						SaveImageNoPrompt(CurrentFileName(false), true);
+					} else {
+						SaveImage(true);
+					}
 				} else {
 					SaveImage(nCommand != IDM_SAVE_SCREEN);
 				}
@@ -1787,7 +1797,7 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 				SetCurrentWindowStyle();
 
 				HICON hIconSmall = (HICON)::LoadImage(_Module.GetResourceInstance(), MAKEINTRESOURCE(IDR_MAINFRAME), 
-					IMAGE_ICON, ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+					IMAGE_ICON, ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR | LR_SHARED);
 				SetIcon(hIconSmall, FALSE);
 				CRect defaultWindowRect = CMultiMonitorSupport::GetDefaultWindowRect();
 				double dZoom = -1;
@@ -1802,7 +1812,8 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 				this->MouseOn();
 				m_bSpanVirtualDesktop = false;
 			} else {
-				if (!IsZoomed() && sp.ExplicitWindowRect()) {
+				m_bMaximizedBeforeFullScreen = (this->IsZoomed() != FALSE);
+				if (!m_bMaximizedBeforeFullScreen && sp.ExplicitWindowRect()) {
 					// Save the old window rect to be able to restore it
 					CRect rect;
 					GetWindowRect(&rect);
@@ -1821,6 +1832,10 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 			m_dZoom = -1;
 			StartLowQTimer(ZOOM_TIMEOUT);
 			this->SetWindowPos(NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+			if (!m_bFullScreenMode && m_bMaximizedBeforeFullScreen) {
+				this->ShowWindow(SW_MAXIMIZE);
+				m_bMaximizedBeforeFullScreen = false;
+			}
 			break;
 		case IDM_HIDE_TITLE_BAR:
 			if (!m_bFullScreenMode) {
@@ -3520,7 +3535,31 @@ void CMainDlg::AnimateTransition() {
 	::ReleaseDC(m_hWnd, hWndDC);
 }
 
+void CMainDlg::CaptureWindowPlacementOnClose() {
+	if (!m_bFullScreenMode && ::IsWindow(m_hWnd)) {
+		WINDOWPLACEMENT wp{ 0 };
+		wp.length = sizeof(WINDOWPLACEMENT);
+		if (::GetWindowPlacement(m_hWnd, &wp)) {
+			m_bWindowMaximizedOnClose = (wp.showCmd == SW_SHOWMAXIMIZED) || ((wp.flags & WPF_RESTORETOMAXIMIZED) != 0);
+			if (!this->IsZoomed() && !this->IsIconic()) {
+				this->GetWindowRect(&m_windowRectOnClose);
+			} else {
+				CRect rcNormal(wp.rcNormalPosition);
+				// Convert rcNormalPosition from workspace coordinates to screen coordinates (handles top/left taskbar)
+				HMONITOR hMonitor = ::MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTONEAREST);
+				MONITORINFO mi{ 0 };
+				mi.cbSize = sizeof(MONITORINFO);
+				if (hMonitor != NULL && ::GetMonitorInfo(hMonitor, &mi)) {
+					rcNormal.OffsetRect(mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+				}
+				m_windowRectOnClose = rcNormal;
+			}
+		}
+	}
+}
+
 void CMainDlg::CleanupAndTerminate() {
+	CaptureWindowPlacementOnClose();
 	StopMovieMode();
 	StopAnimation();
 	m_pCurrentImage = NULL;
@@ -3534,14 +3573,11 @@ void CMainDlg::CleanupAndTerminate() {
 }
 	
 void CMainDlg::StartAnimation() {
-	if (m_bIsAnimationPlaying) {
+	if (m_bIsAnimationPlaying || m_pCurrentImage == NULL) {
 		return;
 	}
-	m_eProcFlagsBeforeMovie = CreateDefaultProcessingFlags(m_bKeepParams);
-	m_bKeepParametersBeforeAnimation = IsKeepParams();
-	if (!m_bKeepParametersBeforeAnimation) {
-		ExecuteCommand(IDM_KEEP_PARAMETERS);
-	}
+	// Preserve animation flags separately from movie mode and keep global m_bKeepParams untouched
+	m_eProcFlagsBeforeAnimation = CreateDefaultProcessingFlags(false);
 	m_bAutoContrastSection = false;
 	m_bAutoContrast = false;
 	m_bLDC = false;
@@ -3569,20 +3605,20 @@ void CMainDlg::StopAnimation() {
 	if (!m_bIsAnimationPlaying) {
 		return;
 	}
-	if (IsKeepParams() != m_bKeepParametersBeforeAnimation) {
-		ExecuteCommand(IDM_KEEP_PARAMETERS);
-	}
-	if (GetProcessingFlag(m_eProcFlagsBeforeMovie, PFLAG_AutoContrast)) {
+	if (GetProcessingFlag(m_eProcFlagsBeforeAnimation, PFLAG_AutoContrast)) {
 		m_bAutoContrast = true;
 	}
-	if (GetProcessingFlag(m_eProcFlagsBeforeMovie, PFLAG_LDC)) {
+	if (GetProcessingFlag(m_eProcFlagsBeforeAnimation, PFLAG_LDC)) {
 		m_bLDC = true;
 	}
-	if (GetProcessingFlag(m_eProcFlagsBeforeMovie, PFLAG_LandscapeMode)) {
+	if (GetProcessingFlag(m_eProcFlagsBeforeAnimation, PFLAG_LandscapeMode)) {
 		m_bLandscapeMode = true;
 	}
 	::KillTimer(this->m_hWnd, ANIMATION_TIMER_EVENT_ID);
 	m_bIsAnimationPlaying = false;
+	if (::IsWindow(m_hWnd)) {
+		this->Invalidate(FALSE);
+	}
 }
 
 void CMainDlg::ToggleAlwaysOnTop() {

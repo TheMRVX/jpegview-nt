@@ -201,6 +201,7 @@ CSettingsProvider::CSettingsProvider(void) {
 	m_sCopyRenamePattern = GetString(_T("CopyRenamePattern"), _T(""));
 	m_defaultWindowRect = GetRect(_T("DefaultWindowRect"), CRect(0, 0, 0, 0));
 	m_stickyWindowRect = GetRect(_T("StickyWindowRect"), CRect(0, 0, 0, 0));
+	m_bStickyWindowMaximized = GetBool(_T("StickyWindowMaximized"), false);
 	m_bDefaultMaximized = false;
 	m_bDefaultWndToImage = false;
 	m_bStickyWindowSize = false;
@@ -529,15 +530,23 @@ void CSettingsProvider::SaveCopyRenamePattern(const CString& sPattern) {
 	m_bUserINIExists = true;
 }
 
-void CSettingsProvider::SaveStickyWindowRect(CRect rect) {
-	if (rect != m_stickyWindowRect && !rect.IsRectEmpty()) {
-		const int BUFF_SIZE = 64;
-		TCHAR buff[BUFF_SIZE];
-		_sntprintf(buff, BUFF_SIZE, _T("%d %d %d %d"), rect.left, rect.top, rect.right, rect.bottom);
-
+void CSettingsProvider::SaveStickyWindowRect(CRect rect, bool bMaximized) {
+	bool bSaveRect = (!rect.IsRectEmpty() && rect != m_stickyWindowRect);
+	bool bSaveMax = (bMaximized != m_bStickyWindowMaximized);
+	if (bSaveRect || bSaveMax) {
 		MakeSureUserINIExists();
 
-		WriteString(_T("StickyWindowRect"), buff);
+		if (bSaveRect) {
+			const int BUFF_SIZE = 64;
+			TCHAR buff[BUFF_SIZE];
+			_sntprintf(buff, BUFF_SIZE, _T("%d %d %d %d"), rect.left, rect.top, rect.right, rect.bottom);
+			WriteString(_T("StickyWindowRect"), buff);
+			m_stickyWindowRect = rect;
+		}
+		if (bSaveMax) {
+			WriteBool(_T("StickyWindowMaximized"), bMaximized);
+			m_bStickyWindowMaximized = bMaximized;
+		}
 
 		m_bUserINIExists = true;
 	}
@@ -645,6 +654,8 @@ void CSettingsProvider::AddOpenWithCommand(const CString& sCommandString) {
 }
 
 void CSettingsProvider::ChangeOpenWithCommand(CUserCommand* pCommand, const CString& sCommandString) {
+	MakeSureUserINIExists();
+
 	CUserCommand* pChangedCommand = new CUserCommand(pCommand->GetIndex(), sCommandString, false);
 	m_openWithCommands.insert(std::find(m_openWithCommands.begin(), m_openWithCommands.end(), pCommand), pChangedCommand);
 	m_openWithCommands.remove(pCommand);
@@ -654,6 +665,7 @@ void CSettingsProvider::ChangeOpenWithCommand(CUserCommand* pCommand, const CStr
 	sKey.Format(_T("OpenWith%d"), pChangedCommand->GetIndex());
 
 	WriteString(sKey, sCommandString);
+	m_bUserINIExists = true;
 }
 
 CString CSettingsProvider::ReplacePlaceholdersFileNameFormat(const CString& sFileNameFormat) {
@@ -673,10 +685,17 @@ void CSettingsProvider::MakeSureUserINIExists() {
 		return; // no user INI file needed
 	}
 
-	// Create JPEGView appdata directory and copy INI file if it does not exist
+	// Create a minimal override INI so saving sticky/runtime keys never copies the full template
+	// and accidentally shadows unrelated global settings (CopyUserINIFromTemplate is used for explicit editing).
 	::CreateDirectory(Helpers::JPEGViewAppDataPath(), NULL);
 	if (::GetFileAttributes(m_sIniNameUser) == INVALID_FILE_ATTRIBUTES) {
-		::CopyFile(GetINITemplateName(), m_sIniNameUser, TRUE);
+		HANDLE hFile = ::CreateFile(m_sIniNameUser, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+		if (hFile != INVALID_HANDLE_VALUE) {
+			static const char cHeader[] = "[JPEGView]\r\n";
+			DWORD dwWritten = 0;
+			::WriteFile(hFile, cHeader, (DWORD)(sizeof(cHeader) - 1), &dwWritten, NULL);
+			::CloseHandle(hFile);
+		}
 	}
 }
 

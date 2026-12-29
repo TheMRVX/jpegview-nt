@@ -181,6 +181,7 @@ public:
 	CCropCtl* GetCropCtl() { return m_pCropCtl; }
 	const CRect& ClientRect() { return m_clientRect; }
 	const CRect& WindowRectOnClose() { return m_windowRectOnClose; } // only valid after having closed the window
+	bool WindowMaximizedOnClose() const { return m_bWindowMaximizedOnClose; } // only valid after having closed the window
 	const CRect& MonitorRect() { return m_monitorRect; }
 	const CSize& VirtualImageSize() { return m_virtualImageSize; }
 	CJPEGProvider* GetJPEGProvider() { return m_pJPEGProvider; }
@@ -301,7 +302,7 @@ private:
 	bool m_bSpanVirtualDesktop;
 	bool m_bPanMouseCursorSet;
 	bool m_bMouseOn;
-	bool m_bKeepParametersBeforeAnimation;
+	EProcessingFlags m_eProcFlagsBeforeAnimation;
 	bool m_bIsAnimationPlaying;
 	int m_nLastAnimationOffset;
 	int m_nExpectedNextAnimationTickCount;
@@ -310,6 +311,8 @@ private:
 	CRect m_monitorRect;
 	CRect m_clientRect;
 	CRect m_windowRectOnClose;
+	bool m_bWindowMaximizedOnClose;
+	bool m_bMaximizedBeforeFullScreen;
 	CString m_sSaveDirectory;
 	CString m_sSaveExtension;
 	CCropCtl* m_pCropCtl;
@@ -375,6 +378,7 @@ private:
 	bool UseSlideShowTransitionEffect();
 	void PaintToDC(CDC& dc);
 	void AnimateTransition();
+	void CaptureWindowPlacementOnClose();
 	void CleanupAndTerminate();
 	void InvalidateHelpDlg();
 	bool CloseHelpDlg();

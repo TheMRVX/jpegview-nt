@@ -246,7 +246,7 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 			try {
 				nRet = (int)dlgMain.DoModal();
 				if (CSettingsProvider::This().StickyWindowSize() && !dlgMain.IsFullScreenMode()) {
-					CSettingsProvider::This().SaveStickyWindowRect(dlgMain.WindowRectOnClose());
+					CSettingsProvider::This().SaveStickyWindowRect(dlgMain.WindowRectOnClose(), dlgMain.WindowMaximizedOnClose());
 				}
 				::ShowCursor(TRUE);
 			}
