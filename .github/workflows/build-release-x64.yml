@@ -30,6 +30,11 @@ jobs:
           MSBUILD_TARGET: "JPEGView:Rebuild;WICLoader:Rebuild"
         run: build.bat src\JPEGView.sln Release x64
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Verify build outputs
         shell: pwsh
         run: |
@@ -40,6 +45,10 @@ jobs:
               exit 1
             }
           }
+
+      - name: Verify SSE2 baseline and isolated AVX2 codegen
+        shell: bash
+        run: python extras/scripts/verify_sse2_baseline.py --obj-dir src/JPEGView/obj/x64/Release
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4

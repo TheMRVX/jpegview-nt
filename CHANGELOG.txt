@@ -2,6 +2,14 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- Fixed startup illegal-instruction crash (0xC000001D) on non-AVX2 x64 CPUs:
+  * Removed global /arch:AVX2 from Release|x64 in JPEGView.vcxproj and
+    WICLoader.vcxproj so JPEGView.exe and WICLoader.dll use a universal x64
+    SSE2 baseline (fixes Intel Celeron N4020 and pre-Haswell CPUs).
+  * Retained per-file /arch:AVX2 on ApplyFilterAVX.cpp with runtime
+    CPUID/XGETBV dispatch and cached the result in Helpers::ProbeCPU().
+  * Added extras/scripts/verify_sse2_baseline.py enforcing MSBuild XML and
+    COFF .obj checks in build-release-x64.yml and release.yml (ADR-0005).
 - Automated SemVer tag-triggered releases and version sync CI:
   * Added extras/scripts/release_version.py (stdlib-only) to validate strict
     SemVer tags (vMAJOR.MINOR.PATCH[-prerelease], 0..65535 Win32 WORD range),

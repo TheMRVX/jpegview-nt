@@ -3,7 +3,7 @@
 ## Overview
 
 - **Project:** `TheMRVX/jpegview-nt` — fast, portable Windows image viewer forked from `aviscaerulea/jpegview-nt` (120 commits ahead of `sylikc/jpegview:master` commit `efd55a1`).
-- **Stack:** C++17, Windows 10/11 (x64), Visual Studio 2022 (`v143`) / VS 2026 (`v145`), MSBuild, WTL (`deps/WTL-sf`), Win32/ATL/GDI+/WIC, `/arch:AVX2`, `/MT` CRT, `mimalloc`, `lunasvg`, prebuilt codec DLLs.
+- **Stack:** C++17, Windows 10/11 (x64), Visual Studio 2022 (`v143`) / VS 2026 (`v145`), MSBuild, WTL (`deps/WTL-sf`), Win32/ATL/GDI+/WIC, SSE2 baseline + runtime AVX2 dispatch (ADR-0005), `/MT` CRT, `mimalloc`, `lunasvg`, prebuilt codec DLLs.
 
 ## Commands
 

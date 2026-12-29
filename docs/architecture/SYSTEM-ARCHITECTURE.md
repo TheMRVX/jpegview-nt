@@ -2,7 +2,7 @@
 title: "System Architecture"
 status: approved
 owner: "TheMRVX"
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 related_specs:
   - docs/specs/TECHNICAL-SPEC.md
 ---
@@ -18,7 +18,7 @@ C4Context
   title System Context Diagram — JPEGView-nt
 
   Person(user, "User", "Windows 10/11 desktop user viewing and adjusting images")
-  System(jpegview, "JPEGView-nt", "Portable x64 C++17/WTL image viewer with AVX2 SIMD and multithreading")
+  System(jpegview, "JPEGView-nt", "Portable x64 C++17/WTL image viewer with SSE2 + runtime AVX2 SIMD and multithreading")
   System_Ext(winos, "Windows 10/11 OS", "Win32, GDI+, Windows Imaging Component (WIC), Explorer shell, system fonts")
   System_Ext(fs, "Local / Network Storage", "Image folders, JPEGView.ini, KeyMap.txt, parameter DB")
 
@@ -36,7 +36,7 @@ C4Container
   Person(user, "User", "Desktop operator")
 
   System_Boundary(pkg, "JPEGView-nt Portable Folder") {
-    Container(exe, "JPEGView.exe", "C++17, WTL, /MT, AVX2", "Main GUI, cache, async loader, SIMD processing, static decoders (TurboJPEG, libpng-apng, zlib, libwebp, lunasvg, mimalloc)")
+    Container(exe, "JPEGView.exe", "C++17, WTL, /MT, SSE2 + runtime AVX2", "Main GUI, cache, async loader, SIMD processing, static decoders (TurboJPEG, libpng-apng, zlib, libwebp, lunasvg, mimalloc)")
     Container(wic, "WICLoader.dll", "C++, Delay-Loaded DLL", "Decoupled Windows Imaging Component fallback decoder")
     Container(codecs, "Delay-Loaded Codec DLLs", "C/C++ (/MD)", "libjxl/brotli, libheif/libde265, libavif/dav1d, LibRaw, lcms2, MSVC CRT")
     ContainerDb(cfg, "Config & Localization", "INI / TXT / HTML", "JPEGView.ini, JPEGView.ini.tpl, KeyMap.txt, Config/language/strings_*.txt, Config/doc/")
