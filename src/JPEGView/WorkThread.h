@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 // Base class for requests processed by a worker thread (i.e. an instance of CWorkThread class) 
 class CRequestBase {
 public:
@@ -7,16 +9,16 @@ public:
 	CRequestBase(HANDLE eventFinished) {
 		EventFinished = eventFinished;
 		EventFinishedCounter = NULL;
-		Processed = false;
-		Deleted = false;
+		Processed.store(false, std::memory_order_relaxed);
+		Deleted.store(false, std::memory_order_relaxed);
 		Type = 0;
 	}
 
 	CRequestBase() {
 		EventFinished = NULL;
 		EventFinishedCounter = NULL;
-		Processed = false;
-		Deleted = false;
+		Processed.store(false, std::memory_order_relaxed);
+		Deleted.store(false, std::memory_order_relaxed);
 		Type = 0;
 	}
 
@@ -25,8 +27,8 @@ public:
 	int Type; // Can be used to set the type of the request, default is 0
 	HANDLE EventFinished; // Event signaled when processing is finished
 	volatile LONG* EventFinishedCounter; // if not NULL, this counter is decremented after having handled the request and the event is not fired until it gets zero
-	volatile bool Processed; // Set to true when processing is finished
-	volatile bool Deleted; // Marks requests for deletion from the request queue
+	std::atomic<bool> Processed; // Set to true when processing is finished
+	std::atomic<bool> Deleted; // Marks requests for deletion from the request queue
 };
 
 
@@ -36,6 +38,9 @@ class CWorkThread
 public:
 	CWorkThread(bool bCoInitialize);
 	virtual ~CWorkThread(void);
+
+	// Signals termination without blocking so multiple threads can stop in parallel before joining
+	void RequestTerminate();
 
 	// Clean termination, finishes the currently processed request before terminating
 	void Terminate();
@@ -67,12 +72,12 @@ protected:
 
 	std::list<CRequestBase*> m_requestList; // list of requests, also contains processed requests not yet removed by client
 	CRITICAL_SECTION m_csList; // the critical section protecting the request list (m_requestList)
-	HANDLE m_wakeUp; // wake up event for the tread (it sleeps while there is nothing to process)
-	HANDLE m_hThread; // working thread
-	volatile bool m_bTerminate; // flags termination for thread
+	HANDLE m_wakeUp; // wake up event for the thread (auto-reset; sleeps while there is nothing to process)
+	HANDLE m_hThread; // working thread handle owned until CloseHandle in Terminate/Abort
+	std::atomic<bool> m_bTerminate; // flags termination for thread
 
 private:
-	static void  __cdecl ThreadFunc(void* arg);
+	static unsigned __stdcall ThreadFunc(void* arg);
 	static void DeleteAllRequestsMarkedForDeletion(CWorkThread* thisPtr);
 
 	bool m_bCoInitialize;

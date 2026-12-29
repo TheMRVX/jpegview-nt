@@ -236,6 +236,8 @@ CImageLoadThread::CImageLoadThread(void) : CWorkThread(true) {
 }
 
 CImageLoadThread::~CImageLoadThread(void) {
+	// Shutdown invariant: join the worker thread BEFORE deleting m_pLastBitmap or global static codec caches
+	Terminate();
 	DeleteCachedGDIBitmap();
 	DeleteCachedWebpDecoder();
 	DeleteCachedPngDecoder();
@@ -245,10 +247,12 @@ CImageLoadThread::~CImageLoadThread(void) {
 
 int CImageLoadThread::AsyncLoad(LPCTSTR strFileName, int nFrameIndex, const CProcessParams & processParams, HWND targetWnd, HANDLE eventFinished) {
 	CRequest* pRequest = new CRequest(strFileName, nFrameIndex, targetWnd, processParams, eventFinished);
+	// Snapshot handle before ProcessAsync transfers ownership to the worker thread
+	int nHandle = pRequest->RequestHandle;
 
 	ProcessAsync(pRequest);
 
-	return pRequest->RequestHandle;
+	return nHandle;
 }
 
 CImageData CImageLoadThread::GetLoadedImage(int nHandle) {
@@ -258,13 +262,18 @@ CImageData CImageLoadThread::GetLoadedImage(int nHandle) {
 	bool bFailedException = false;
 	std::list<CRequestBase*>::iterator iter;
 	for (iter = m_requestList.begin( ); iter != m_requestList.end( ); iter++ ) {
+		if ((*iter)->Type != 0) {
+			continue; // Do not cast CReleaseFileRequest* to CRequest*
+		}
 		CRequest* pRequest = (CRequest*)(*iter);
-		if (pRequest->Processed && pRequest->Deleted == false && pRequest->RequestHandle == nHandle) {
+		if (pRequest->Processed.load(std::memory_order_acquire) && !pRequest->Deleted.load(std::memory_order_acquire) && pRequest->RequestHandle == nHandle) {
+			// Transfer ownership of Image out of CRequest so ~CRequest() will not double-free it
 			imageFound = pRequest->Image;
+			pRequest->Image = NULL;
 			bFailedMemory = pRequest->OutOfMemory;
 			bFailedException = pRequest->ExceptionError;
 			// only mark as deleted
-			pRequest->Deleted = true;
+			pRequest->Deleted.store(true, std::memory_order_release);
 			break;
 		}
 	}
@@ -282,6 +291,9 @@ void CImageLoadThread::ReleaseFile(LPCTSTR strFileName) {
 
 // Called on the processing thread
 void CImageLoadThread::ProcessRequest(CRequestBase& request) {
+	if (m_bTerminate.load(std::memory_order_acquire)) {
+		return;
+	}
 	if (request.Type == CReleaseFileRequest::ReleaseFileRequest) {
 		CReleaseFileRequest& rq = (CReleaseFileRequest&)request;
 		if (rq.FileName == m_sLastFileName) {

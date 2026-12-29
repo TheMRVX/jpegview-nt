@@ -57,6 +57,7 @@ private:
 
 	CProcessingThread** m_threads;
 	int m_nNumThreads;
+	CRITICAL_SECTION m_csPool;
 
 	CProcessingThreadPool(void);
 };

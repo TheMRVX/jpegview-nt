@@ -286,9 +286,16 @@ CMainDlg::CMainDlg(bool bForceFullScreen) {
 }
 
 CMainDlg::~CMainDlg() {
+	m_pCurrentImage = NULL;
 	delete m_pDirectoryWatcher;
+	m_pDirectoryWatcher = NULL;
 	delete m_pFileList;
-	if (m_pJPEGProvider != NULL) delete m_pJPEGProvider;
+	m_pFileList = NULL;
+	if (m_pJPEGProvider != NULL) {
+		delete m_pJPEGProvider;
+		m_pJPEGProvider = NULL;
+	}
+	CProcessingThreadPool::This().StopAllThreads();
 	delete m_pImageProcParams;
 	delete m_pImageProcParamsKept;
 	delete m_pZoomNavigatorCtl;
@@ -1033,8 +1040,10 @@ LRESULT CMainDlg::OnGetDlgCode(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 }
 
 LRESULT CMainDlg::OnImageLoadCompleted(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& /*bHandled*/) {
-	// route to JPEG provider
-	m_pJPEGProvider->OnImageLoadCompleted((int)lParam);
+	// route to JPEG provider (may be NULL if a queued message arrives after CleanupAndTerminate)
+	if (m_pJPEGProvider != NULL) {
+		m_pJPEGProvider->OnImageLoadCompleted((int)lParam);
+	}
 	return 0;
 }
 
@@ -3514,8 +3523,13 @@ void CMainDlg::AnimateTransition() {
 void CMainDlg::CleanupAndTerminate() {
 	StopMovieMode();
 	StopAnimation();
-	delete m_pJPEGProvider; // delete this early to properly shut down the loading threads
+	m_pCurrentImage = NULL;
+	delete m_pJPEGProvider; // delete early to signal and join all loading threads before EndDialog
 	m_pJPEGProvider = NULL;
+	if (m_pDirectoryWatcher != NULL) {
+		m_pDirectoryWatcher->Terminate();
+	}
+	CProcessingThreadPool::This().StopAllThreads();
 	EndDialog(0);
 }
 	

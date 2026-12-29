@@ -20,15 +20,23 @@ CJPEGProvider::CJPEGProvider(HWND handlerWnd, int nNumThreads, int nNumBuffers) 
 }
 
 CJPEGProvider::~CJPEGProvider(void) {
+	// Shutdown invariant: signal all workers first, join ALL workers while static codec caches remain alive, then delete.
+	for (int i = 0; i < m_nNumThread; i++) {
+		m_pWorkThreads[i]->RequestTerminate();
+	}
+	for (int i = 0; i < m_nNumThread; i++) {
+		m_pWorkThreads[i]->Terminate();
+	}
 	for (int i = 0; i < m_nNumThread; i++) {
 		delete m_pWorkThreads[i];
 	}
 	delete[] m_pWorkThreads;
 	std::list<CImageRequest*>::iterator iter;
-	for (iter = m_requestList.begin( ); iter != m_requestList.end( ); iter++ ) {
+	for (iter = m_requestList.begin(); iter != m_requestList.end(); iter++) {
 		delete (*iter)->Image;
 		delete *iter;
 	}
+	m_requestList.clear();
 }
 
 CJPEGImage* CJPEGProvider::RequestImage(CFileList* pFileList, EReadAheadDirection eDirection,
@@ -146,26 +154,32 @@ void CJPEGProvider::NotifyNotUsed(CJPEGImage* pImage) {
 }
 
 void CJPEGProvider::ClearAllRequests() {
-	std::list<CImageRequest*>::iterator iter;
-	for (iter = m_requestList.begin( ); iter != m_requestList.end( ); iter++ ) {
-		if (ClearRequest((*iter)->Image)) {
-			// removed from iteration, restart iteration to remove the rest
-			ClearAllRequests();
-			break;
+	std::list<CImageRequest*>::iterator iter = m_requestList.begin();
+	while (iter != m_requestList.end()) {
+		CImageRequest* pReq = *iter;
+		if (pReq->Ready) {
+			delete pReq->Image;
+			delete pReq;
+			iter = m_requestList.erase(iter);
+		} else {
+			pReq->Deleted = true;
+			++iter;
 		}
 	}
 }
 
 bool CJPEGProvider::FreeAllPossibleMemory() {
 	bool bCouldFreeMemory = false;
-	std::list<CImageRequest*>::iterator iter;
-	for (iter = m_requestList.begin( ); iter != m_requestList.end( ); iter++ ) {
+	std::list<CImageRequest*>::iterator iter = m_requestList.begin();
+	while (iter != m_requestList.end()) {
 		CImageRequest* pRequest = *iter;
 		if (!pRequest->InUse && pRequest->Ready) {
-			DeleteElementAt(iter);
-			FreeAllPossibleMemory();
+			delete pRequest->Image;
+			delete pRequest;
+			iter = m_requestList.erase(iter);
 			bCouldFreeMemory = true;
-			break;
+		} else {
+			++iter;
 		}
 	}
 	return bCouldFreeMemory;
@@ -188,7 +202,11 @@ bool CJPEGProvider::ClearRequest(CJPEGImage* pImage, bool releaseLockedFile) {
 	std::list<CImageRequest*>::iterator iter;
 	for (iter = m_requestList.begin( ); iter != m_requestList.end( ); iter++ ) {
 		if ((*iter)->Image == pImage) {
-			if (releaseLockedFile) m_pWorkThreads[0]->ReleaseFile((*iter)->FileName);
+			if (releaseLockedFile) {
+				for (int i = 0; i < m_nNumThread; i++) {
+					m_pWorkThreads[i]->ReleaseFile((*iter)->FileName);
+				}
+			}
 			// images that are not ready cannot be removed yet
 			if ((*iter)->Ready) {
 				DeleteElementAt(iter);
@@ -209,8 +227,8 @@ void CJPEGProvider::OnImageLoadCompleted(int nHandle) {
 		if ((*iter)->Handle == nHandle) {
 			GetLoadedImageFromWorkThread(*iter);
 			if ((*iter)->Deleted) {
-				// this request was deleted, delete image now
-				ClearRequest((*iter)->Image);
+				// Delete directly so failed requests with Image == NULL are not leaked
+				DeleteElementAt(iter);
 			}
 			break;
 		}

@@ -237,19 +237,22 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 		ULONG_PTR gdiplusToken;
 		Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
 
-		CMainDlg dlgMain(bForceFullScreen);
+		// Scope CMainDlg so all GDI+ bitmaps and worker threads are torn down before GdiplusShutdown()
+		{
+			CMainDlg dlgMain(bForceFullScreen);
 
-		dlgMain.SetStartupInfo(sStartupFile, nAutostartSlideShow, eSorting, eTransitionEffect, nTransitionTime, bAutoExit, nDisplayMonitor);
+			dlgMain.SetStartupInfo(sStartupFile, nAutostartSlideShow, eSorting, eTransitionEffect, nTransitionTime, bAutoExit, nDisplayMonitor);
 
-		try {
-			nRet = (int)dlgMain.DoModal();
-			if (CSettingsProvider::This().StickyWindowSize() && !dlgMain.IsFullScreenMode()) {
-				CSettingsProvider::This().SaveStickyWindowRect(dlgMain.WindowRectOnClose());
+			try {
+				nRet = (int)dlgMain.DoModal();
+				if (CSettingsProvider::This().StickyWindowSize() && !dlgMain.IsFullScreenMode()) {
+					CSettingsProvider::This().SaveStickyWindowRect(dlgMain.WindowRectOnClose());
+				}
+				::ShowCursor(TRUE);
 			}
-			::ShowCursor(TRUE);
-		}
-		catch (...) {
-			::ShowCursor(TRUE);
+			catch (...) {
+				::ShowCursor(TRUE);
+			}
 		}
 
 		// Shut down GDI+
