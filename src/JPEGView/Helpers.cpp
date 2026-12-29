@@ -823,6 +823,8 @@ EImageFormat GetImageFormat(LPCTSTR sFileName) {
 			return IF_QOI;
 		} else if (_tcsicmp(sEnding, _T("PSD")) == 0) {
 			return IF_PSD;
+		} else if (_tcsicmp(sEnding, _T("DDS")) == 0) {
+			return IF_DDS;
 		} else if (_tcsicmp(sEnding, _T("SVG")) == 0 || _tcsicmp(sEnding, _T("SVGZ")) == 0) {
 			return IF_SVG;
 		} else if (_tcsicmp(sEnding, _T("ICO")) == 0) {
