@@ -14,4 +14,8 @@
 // Posted to main dialog for asynchronously loading the image with file name CMainDlg::m_sStartupFile
 #define WM_LOAD_FILE_ASYNCH (WM_APP + 24)
 
+// Posted to main dialog when CFileList background directory scan finishes.
+// LPARAM is the monotonic scan token (never a raw pointer).
+#define WM_FILELIST_SCAN_COMPLETED (WM_APP + 25)
+
 #define KEY_MAGIC 2978465
