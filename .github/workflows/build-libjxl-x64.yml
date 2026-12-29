@@ -36,11 +36,12 @@ jobs:
           git -C extras/third_party/libjxl/third_party/brotli checkout -f v1.2.1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          $brotliTag = (git -C extras/third_party/libjxl/third_party/brotli describe --tags --exact-match).Trim()
+          $brotliTag = (git -C extras/third_party/libjxl/third_party/brotli describe --tags --exact-match --match "v1.2.1").Trim()
           if ($brotliTag -ne "v1.2.1") {
             throw "Expected brotli v1.2.1, got $brotliTag"
           }
-          Write-Host "Verified libjxl=$jxlHead brotli=$brotliTag"
+          $brotliSha = (git -C extras/third_party/libjxl/third_party/brotli rev-parse HEAD).Trim()
+          Write-Host "Verified libjxl=$jxlHead brotli=$brotliTag ($brotliSha)"
 
       - name: Configure and build libjxl x64 (Release)
         shell: pwsh
