@@ -177,6 +177,24 @@ MinimalWindowSize=320 240
 ; The window mode can be changed after startup
 WindowBorderlessOnStartup=false
 
+; If set to 'true', window starts with a transparent title bar
+; (only the file path and the window buttons are painted on top of the image)
+; The window mode can be changed after startup
+TransparentTitleBarOnStartup=false
+
+; Window title bar and context menu theme on Windows 10/11:
+; auto  - Follow Windows system Dark/Light app theme
+; dark  - Always use dark title bar and dark context menus
+; light - Always use classic light title bar and menus
+WindowTheme=auto
+
+; Native window title bar backdrop material on Windows 11 (ignored on Windows 10):
+; mica    - Standard Windows 11 Mica backdrop
+; micaalt - Tabbed Mica Alt backdrop
+; acrylic - Transient Acrylic backdrop
+; none    - Flat solid title bar (no backdrop)
+WindowBackdrop=mica
+
 ; If set to 'true', window starts in always-on-top mode (window will always be visible on top of other windows)
 ; The window mode can be changed after startup
 WindowAlwaysOnTopOnStartup=false
