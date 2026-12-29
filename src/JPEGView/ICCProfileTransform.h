@@ -24,6 +24,10 @@ public:
 	// Refresh cached monitor ICC profile for the monitor containing hWnd (NULL for primary).
 	static void RefreshMonitorProfile(HWND hWnd = NULL);
 
+	// When enabled, transforms target standard sRGB instead of the active monitor ICC profile
+	// (used by headless /converttojpeg so output JPEGs stay portable across devices).
+	static void ForceSRGBOutput(bool bForceSRGB);
+
 	// Apply color transform to image. Returns true on success, false otherwise.
 	static bool DoTransform(
 		void* transform, // ICCP transform

@@ -3,9 +3,16 @@
 #include "stdafx.h"
 #include <locale.h>
 #include <gdiplus.h>
+#include <shellapi.h>
+#include <vector>
 #include "resource.h"
 #include "MainDlg.h"
 #include "SettingsProvider.h"
+#include "NLS.h"
+#include "JPEGProvider.h"
+#include "SaveImage.h"
+#include "ProcessingThreadPool.h"
+#include "ICCProfileTransform.h"
 
 #ifdef DEBUG
 #include <dbghelp.h>
@@ -16,6 +23,151 @@
 CAppModule _Module;
 
 static HWND _HWNDOtherInstance = NULL;
+
+static bool ParseCommandLineForJPEGConversion(std::vector<CString>& files, bool& bQuiet) {
+	bQuiet = false;
+	int argc = 0;
+	LPWSTR* argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc);
+	if (argv == NULL) {
+		return false;
+	}
+
+	bool conversionMode = false;
+	std::vector<CString> candidateFiles;
+	for (int i = 1; i < argc; i++) {
+		if (_wcsicmp(argv[i], L"/converttojpeg") == 0) {
+			conversionMode = true;
+		} else if (_wcsicmp(argv[i], L"/quiet") == 0 || _wcsicmp(argv[i], L"/silent") == 0) {
+			bQuiet = true;
+		} else if (_wcsicmp(argv[i], L"/ini") == 0) {
+			// Skip /ini and its following filename argument so it is never treated as an input image.
+			if (i + 1 < argc) {
+				i++;
+			}
+		} else if (argv[i][0] == L'/') {
+			// Ignore other switches in conversion mode.
+		} else if (argv[i][0] != L'\0') {
+			candidateFiles.push_back(CString(argv[i]));
+		}
+	}
+
+	::LocalFree(argv);
+	if (!conversionMode) {
+		return false;
+	}
+	files.swap(candidateFiles);
+	return true;
+}
+
+static bool IsConvertibleToJPEGFile(LPCTSTR fileName) {
+	CString path(fileName);
+	int lastSlash = max(path.ReverseFind(_T('\\')), path.ReverseFind(_T('/')));
+	int dot = path.ReverseFind(_T('.'));
+	if (dot <= lastSlash) {
+		return false;
+	}
+	CString ext = path.Mid(dot + 1);
+	if (ext.CompareNoCase(_T("jpg")) == 0 ||
+		ext.CompareNoCase(_T("jpeg")) == 0 ||
+		ext.CompareNoCase(_T("jfif")) == 0) {
+		return false;
+	}
+	static const LPCTSTR kSupportedExt[] = {
+		_T("heic"), _T("heif"), _T("hif"), _T("webp"), _T("avif"), _T("jxl"),
+		_T("png"), _T("bmp"), _T("tif"), _T("tiff"), _T("gif"), _T("tga"),
+		_T("qoi"), _T("psd"), _T("psb"), _T("dds"), _T("svg"), _T("svgz"),
+		_T("ico"), _T("wmf"), _T("emf")
+	};
+	for (size_t i = 0; i < _countof(kSupportedExt); i++) {
+		if (ext.CompareNoCase(kSupportedExt[i]) == 0) {
+			return true;
+		}
+	}
+	EImageFormat fmt = Helpers::GetImageFormat(fileName);
+	return fmt != IF_Unknown && fmt != IF_JPEG && fmt != IF_JPEG_Embedded;
+}
+
+static CString GetJPEGOutputFileName(LPCTSTR inputFileName) {
+	const int kMaxSuffixAttempts = 10000;
+	CString baseName(inputFileName);
+	int lastSlash = max(baseName.ReverseFind(_T('\\')), baseName.ReverseFind(_T('/')));
+	int dot = baseName.ReverseFind(_T('.'));
+	if (dot > lastSlash) {
+		baseName = baseName.Left(dot);
+	}
+
+	CString outputFileName = baseName + _T(".jpg");
+	if (::GetFileAttributes(outputFileName) == INVALID_FILE_ATTRIBUTES) {
+		return outputFileName;
+	}
+	for (int index = 1; index <= kMaxSuffixAttempts; index++) {
+		outputFileName.Format(_T("%s (%d).jpg"), (LPCTSTR)baseName, index);
+		if (::GetFileAttributes(outputFileName) == INVALID_FILE_ATTRIBUTES) {
+			return outputFileName;
+		}
+	}
+	return CString();
+}
+
+static int ConvertImagesToJPEG(const std::vector<CString>& files, bool bQuiet) {
+	CNLS::ReadStringTable(CNLS::GetStringTableFileName(CSettingsProvider::This().Language()));
+	// Output JPEGs must target portable standard sRGB rather than the local monitor profile.
+	ICCProfileTransform::ForceSRGBOutput(true);
+	CProcessingThreadPool::This().CreateThreadPoolThreads();
+
+	std::vector<CString> failedFiles;
+	{
+		// Scope CJPEGProvider so worker threads are joined and decoder caches freed before pool/GDI+ shutdown.
+		CJPEGProvider imageProvider(NULL, 1, 2);
+		CImageProcessingParams neutralParams(0.0, 1.0, 1.0, 0.0, 0.0, 0.5, 0.5, 0.25, 0.5, 0.0, 0.0, 0.0);
+		CProcessParams loadParams(1, 1, CSize(1, 1), CRotationParams(0), 0, 1.0,
+			Helpers::ZM_FitToScreenNoZoom, CPoint(0, 0), neutralParams, PFLAG_NoProcessingAfterLoad);
+
+		for (size_t i = 0; i < files.size(); i++) {
+			bool outOfMemory = false;
+			bool exceptionError = false;
+			bool saved = false;
+			CString fullPath = Helpers::GetFullPathNameLong(files[i]);
+			DWORD attrs = fullPath.IsEmpty() ? INVALID_FILE_ATTRIBUTES : ::GetFileAttributes(fullPath);
+			if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0 &&
+				IsConvertibleToJPEGFile(fullPath)) {
+				CString outputFile = GetJPEGOutputFileName(fullPath);
+				if (!outputFile.IsEmpty()) {
+					CJPEGImage* image = imageProvider.RequestImage(NULL, CJPEGProvider::NONE, fullPath, 0,
+						loadParams, outOfMemory, exceptionError);
+					if (image != NULL) {
+						saved = CSaveImage::SaveImage(outputFile, image, neutralParams, PFLAG_None, true, false, false);
+					}
+					// Clear completed/failed requests after each item to keep memory bounded in large batches.
+					imageProvider.ClearAllRequests();
+				}
+			}
+			if (!saved) {
+				failedFiles.push_back(files[i]);
+			}
+		}
+	}
+
+	CProcessingThreadPool::This().StopAllThreads();
+	ICCProfileTransform::ForceSRGBOutput(false);
+	if (!failedFiles.empty() && !bQuiet) {
+		const size_t kMaxDisplayed = 20;
+		CString message = CNLS::GetString(_T("Error saving file"));
+		message += _T(":\r\n\r\n");
+		size_t displayCount = min(failedFiles.size(), kMaxDisplayed);
+		for (size_t i = 0; i < displayCount; i++) {
+			message += failedFiles[i] + _T("\r\n");
+		}
+		if (failedFiles.size() > kMaxDisplayed) {
+			CString more;
+			more.Format(_T("... (+%u more)\r\n"), (unsigned int)(failedFiles.size() - kMaxDisplayed));
+			message += more;
+		}
+		::MessageBox(NULL, message, CNLS::GetString(_T("Error")), MB_OK | MB_ICONERROR);
+	}
+
+	return (failedFiles.empty() && !files.empty()) ? 0 : 1;
+}
 
 static BOOL CALLBACK EnumWindowsProc(HWND hwnd, LPARAM lParam) {
 	const int BUF_LEN = 255;
@@ -201,6 +353,19 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 
 	hRes = _Module.Init(NULL, hInstance);
 	ATLASSERT(SUCCEEDED(hRes));
+
+	std::vector<CString> filesToConvert;
+	bool bQuietConvert = false;
+	if (ParseCommandLineForJPEGConversion(filesToConvert, bQuietConvert)) {
+		Gdiplus::GdiplusStartupInput gdiplusStartupInput;
+		ULONG_PTR gdiplusToken = 0;
+		Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
+		int conversionResult = ConvertImagesToJPEG(filesToConvert, bQuietConvert);
+		Gdiplus::GdiplusShutdown(gdiplusToken);
+		_Module.Term();
+		::CoUninitialize();
+		return conversionResult;
+	}
 
 	CString sStartupFile = ParseCommandLineForStartupFile(lpstrCmdLine);
 	int nAutostartSlideShow = (sStartupFile.GetLength() == 0) ? 0 : ParseCommandLineForAutostart(lpstrCmdLine);
