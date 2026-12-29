@@ -1,0 +1,145 @@
+name: Build libjxl x64 (Encoder + Decoder)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-libjxl:
+    name: Build libjxl 0.12.0 + brotli 1.2.1 (x64)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Initialize pinned libjxl 0.12.0 and brotli v1.2.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git submodule update --init --depth 1 extras/third_party/libjxl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $jxlHead = (git -C extras/third_party/libjxl rev-parse HEAD).Trim()
+          $expectedHead = "a7a9c787341cf703dede03c2009fa460cae5e5df"
+          if ($jxlHead -ne $expectedHead) {
+            throw "Expected libjxl commit $expectedHead, got $jxlHead"
+          }
+
+          git -C extras/third_party/libjxl submodule update --init --depth 1 third_party/brotli third_party/highway third_party/skcms
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          git -C extras/third_party/libjxl/third_party/brotli fetch --depth 1 origin tag v1.2.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C extras/third_party/libjxl/third_party/brotli checkout -f v1.2.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $brotliTag = (git -C extras/third_party/libjxl/third_party/brotli describe --tags --exact-match).Trim()
+          if ($brotliTag -ne "v1.2.1") {
+            throw "Expected brotli v1.2.1, got $brotliTag"
+          }
+          Write-Host "Verified libjxl=$jxlHead brotli=$brotliTag"
+
+      - name: Configure and build libjxl x64 (Release)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cmake -S extras/third_party/libjxl -B build-libjxl-x64 `
+            -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_SHARED_LIBS=ON `
+            -DBUILD_TESTING=OFF `
+            -DJPEGXL_ENABLE_TOOLS=OFF `
+            -DJPEGXL_ENABLE_BENCHMARK=OFF `
+            -DJPEGXL_ENABLE_EXAMPLES=OFF `
+            -DJPEGXL_ENABLE_MANPAGES=OFF `
+            -DJPEGXL_ENABLE_DOXYGEN=OFF `
+            -DJPEGXL_ENABLE_JNI=OFF `
+            -DJPEGXL_ENABLE_SJPEG=OFF `
+            -DJPEGXL_ENABLE_OPENEXR=OFF `
+            -DJPEGXL_ENABLE_SKCMS=ON `
+            -DJPEGXL_ENABLE_TRANSCODE_JPEG=ON `
+            -DJPEGXL_ENABLE_BOXES=ON `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake --build build-libjxl-x64 --config Release --target jxl jxl_threads --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stage and verify DLLs and import libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $binOut = "dist-libjxl-x64/bin64"
+          $libOut = "dist-libjxl-x64/lib64"
+          New-Item -ItemType Directory -Force -Path $binOut, $libOut | Out-Null
+
+          $dlls = @(
+            "jxl.dll",
+            "jxl_cms.dll",
+            "jxl_threads.dll",
+            "brotlicommon.dll",
+            "brotlidec.dll",
+            "brotlienc.dll"
+          )
+          $libs = @(
+            "jxl.lib",
+            "jxl_cms.lib",
+            "jxl_threads.lib"
+          )
+
+          foreach ($name in $dlls) {
+            $match = Get-ChildItem -Path "build-libjxl-x64" -Recurse -Filter $name -File |
+              Where-Object { $_.FullName -notmatch "\\CMakeFiles\\" -and $_.DirectoryName -match "\\Release$" } |
+              Select-Object -First 1
+            if (-not $match) {
+              throw "Missing required DLL: $name"
+            }
+            Copy-Item -Path $match.FullName -Destination (Join-Path $binOut $name) -Force
+            Write-Host "Staged DLL: $name ($($match.Length) bytes) from $($match.FullName)"
+          }
+
+          foreach ($name in $libs) {
+            $match = Get-ChildItem -Path "build-libjxl-x64" -Recurse -Filter $name -File |
+              Where-Object { $_.FullName -notmatch "\\CMakeFiles\\" -and $_.DirectoryName -match "\\Release$" } |
+              Select-Object -First 1
+            if (-not $match) {
+              throw "Missing required import library: $name"
+            }
+            Copy-Item -Path $match.FullName -Destination (Join-Path $libOut $name) -Force
+            Write-Host "Staged LIB: $name ($($match.Length) bytes) from $($match.FullName)"
+          }
+
+          python -c @"
+          checks = {
+              'dist-libjxl-x64/lib64/jxl.lib': [
+                  b'JxlEncoderCreate',
+                  b'JxlEncoderAddImageFrame',
+                  b'JxlEncoderAddJPEGFrame',
+                  b'JxlEncoderProcessOutput',
+                  b'JxlDecoderCreate',
+              ],
+              'dist-libjxl-x64/lib64/jxl_cms.lib': [
+                  b'JxlGetDefaultCms',
+              ],
+              'dist-libjxl-x64/lib64/jxl_threads.lib': [
+                  b'JxlThreadParallelRunnerCreate',
+                  b'JxlResizableParallelRunnerCreate',
+              ],
+          }
+          for path, syms in checks.items():
+              data = open(path, 'rb').read()
+              for sym in syms:
+                  assert sym in data, f'Missing {sym!r} in {path}'
+                  print(f'OK: {sym.decode()} in {path}')
+          "@
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload libjxl x64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libjxl-0.12.0-brotli-1.2.1-x64
+          retention-days: 7
+          path: dist-libjxl-x64/**
