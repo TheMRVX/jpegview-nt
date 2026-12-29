@@ -73,7 +73,7 @@ public:
 	bool ForceGDIPlus() { return m_bForceGDIPlus; }
 	bool SingleInstance() { return m_bSingleInstance; }
 	bool SingleFullScreenInstance() { return m_bSingleFullScreenInstance; }
-	int JPEGSaveQuality() { return m_nJPEGSaveQuality; }
+	int JPEGSaveQuality() { return m_nJPEGSaveQuality; } // 0 = auto (use source quality when known, else 85)
 	int WEBPSaveQuality() { return m_nWEBPSaveQuality; }
 	LPCTSTR DefaultSaveFormat() { return m_sDefaultSaveFormat; }
 	LPCTSTR FilesProcessedByWIC() { return m_sFilesProcessedByWIC; }
