@@ -1,7 +1,7 @@
 # Plan: Upstream Stabilization & Integration Roadmap
 
 - **Specs:** [PRODUCT-SPEC.md](../specs/PRODUCT-SPEC.md), [TECHNICAL-SPEC.md](../specs/TECHNICAL-SPEC.md)
-- **Branch / Worktree:** `feat/cli-converttojpeg` (Wave 2 PR 6 `#19`; `#20` next; `#18` awaits `libjxl` encoder DLL rebuild)
+- **Branch / Worktree:** `feat/win11-dark-mica-titlebar` (Wave 2 PR 7 `#20`; `#18` awaits `libjxl` encoder DLL rebuild)
 
 ## Wave 1 — Quick Wins & Safe Upstream Ports
 
@@ -65,8 +65,8 @@
     - [x] `#16`: Preserve source JPEG quality (zigzag-aware DQT estimation) and chroma subsampling on save (`JPEGSaveQuality=0` default) (PR `#35`, merged).
     - [x] `#17`: Add self-contained DirectDraw Surface (`.dds`) decoding via `DDSWrapper` + hardened public-domain (CC0) `BcnDecode` (PR `#36`, merged).
     - [ ] `#18`: Blocked on rebuilding `jxl.dll`/`jxl.lib`/`jxl_cms.dll`/`brotlienc.dll` from pinned `libjxl 0.12.0` + `brotli v1.2.1` (bundled binaries are decoder-only `jxl_dec.lib`).
-    - [x] `#19`: Add headless `/converttojpeg` CLI mode for HEIC/HEIF/HIF, WebP, and other non-JPEG formats with portable sRGB output, EXIF orientation normalization, overwrite protection, and `/quiet` flag (`feat/cli-converttojpeg`).
-    - [ ] `#20`: Run `/specify` and `/plan` before PR; preserve ADR-0002 bundled library pins.
+    - [x] `#19`: Add headless `/converttojpeg` CLI mode for HEIC/HEIF/HIF, WebP, and other non-JPEG formats with portable sRGB output, EXIF orientation normalization, overwrite protection, and `/quiet` flag (PR `#37`, merged).
+    - [x] `#20`: Add Windows 10/11 dark mode, Windows 11 non-client Mica backdrop (`WindowsTheme.*`), and toggleable transparent title bar (`TitleBarPanel*`) (`feat/win11-dark-mica-titlebar`).
   - **Verify:** `AC-17-01`–`AC-17-04`; `Build Release|x64`, `CodeQL (c-cpp)`, and `Docs CI` green.
 
   | AC-ID | Priority | Condition | Requirement | Verification |
@@ -79,6 +79,10 @@
   | `AC-19-02` | P0 | Happy | Output JPEGs target portable standard sRGB (`ICCProfileTransform::ForceSRGBOutput(true)`), preserve EXIF metadata with upright orientation (`1`), and respect `JPEGSaveQuality`. | `Build Release\|x64`, `CodeQL` |
   | `AC-19-03` | P0 | Boundary / Negative | Existing target files never overwrite (numbered suffix bounded to `10000`); dot-in-directory paths stay intact; `/ini` values and switches are skipped; directories, JPEGs, and empty args fail cleanly with exit code `1`; `/quiet`/`/silent` suppresses error dialogs. | `Build Release\|x64`, `CodeQL` |
   | `AC-19-04` | P1 | Lifecycle | `CJPEGProvider` clears completed/failed requests after each item and joins all workers before `CProcessingThreadPool::StopAllThreads()` and `GdiplusShutdown()`. | `Build Release\|x64`, `CodeQL`, `Docs CI` |
+  | `AC-20-01` | P0 | Happy | `WindowsTheme` dynamically loads `uxtheme.dll` and `dwmapi.dll` with `LOAD_LIBRARY_SEARCH_SYSTEM32` (no new link libs, `_WIN32_WINNT 0x0501` clean) to apply dark title bar/menus (`WindowTheme=auto\|dark\|light`) and Windows 11 non-client backdrop (`WindowBackdrop=mica\|micaalt\|acrylic\|none`) without touching GDI client area. | `Build Release\|x64`, `CodeQL` |
+  | `AC-20-02` | P0 | Happy | `CTitleBarPanel`/`CTitleBarPanelCtl` provide toggleable transparent title bar (`IDM_TRANSPARENT_TITLE_BAR`, `Ctrl+Shift+F11`, `TransparentTitleBarOnStartup=false`) with `WM_NCCALCSIZE` frame removal (keeping maximized monitor inset) and resize/drag `WM_NCHITTEST`. | `Build Release\|x64`, `CodeQL` |
+  | `AC-20-03` | P0 | Boundary | `IDM_HIDE_TITLE_BAR` and `IDM_TRANSPARENT_TITLE_BAR` remain mutually exclusive in menu state and transitions; `WM_SETTINGCHANGE` (`ImmersiveColorSet`) and exiting fullscreen refresh DWM theme/backdrop; pre-Win10/Win11 OS builds degrade gracefully. | `Build Release\|x64`, `CodeQL` |
+  | `AC-20-04` | P1 | Integration | `JPEGView.ini` and `JPEGView.ini.tpl` maintain exact key/value parity; legacy VS2017/`JPEGView_ru.ini`/old workflows remain excluded. | INI parity check, `Docs CI` |
 
 ## Wave 3 — Backlog & Exploratory Roadmap
 

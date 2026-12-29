@@ -2,6 +2,18 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- Added Windows 10/11 dark mode, Mica backdrop, and transparent title bar (#20):
+  * Added WindowsTheme loading uxtheme.dll (ordinals 133/135/136) and
+    dwmapi.dll (DwmSetWindowAttribute) via LOAD_LIBRARY_SEARCH_SYSTEM32 for
+    dark title bars/context menus, live WM_SETTINGCHANGE refresh, and
+    Windows 11 non-client Mica/Mica Alt/Acrylic backdrops.
+  * Selectively adapted TitleBarPanel/TitleBarPanelCtl (transparent title
+    bar, Ctrl+Shift+F11, IDM_TRANSPARENT_TITLE_BAR, IDM_MAXIMIZE_RESTORE)
+    with WM_NCCALCSIZE frame removal, resize/drag WM_NCHITTEST, and mutual
+    exclusivity against pure borderless mode.
+  * Added TransparentTitleBarOnStartup=false, WindowTheme=auto, and
+    WindowBackdrop=mica to SettingsProvider, JPEGView.ini, and
+    JPEGView.ini.tpl with exact parity.
 - Added headless /converttojpeg CLI conversion mode (#19):
   * Converted HEIC/HEIF/HIF, WebP, and other non-JPEG formats straight to
     JPEG without opening the viewer window or triggering single-instance

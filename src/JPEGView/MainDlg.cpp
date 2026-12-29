@@ -43,6 +43,8 @@
 #include "ImageProcPanelCtl.h"
 #include "WndButtonPanelCtl.h"
 #include "InfoButtonPanelCtl.h"
+#include "TitleBarPanelCtl.h"
+#include "WindowsTheme.h"
 #include "RotationPanelCtl.h"
 #include "TiltCorrectionPanelCtl.h"
 #include "UnsharpMaskPanelCtl.h"
@@ -270,6 +272,8 @@ CMainDlg::CMainDlg(bool bForceFullScreen) {
 	m_isUserFitToScreen = false;
 	m_autoZoomFitToScreen = Helpers::ZM_FillScreen;
 	m_bWindowBorderless = sp.WindowBorderlessOnStartup();  // unlike AlwaysOnTop, this is set early on initialize as it affects calculations of the window size, position, etc
+	m_bTransparentTitleBar = sp.TransparentTitleBarOnStartup();
+	if (m_bTransparentTitleBar) m_bWindowBorderless = true; // transparent title bar replaces the system title bar
 	m_bAlwaysOnTop = false;  // default normal window.  this will be set to true when AlwaysOnTop is toggled if set to startup in INI
 	m_bSelectZoom = false;  // this value is set when LButtonDown happens, to be read by LButtonUp
 
@@ -278,6 +282,7 @@ CMainDlg::CMainDlg(bool bForceFullScreen) {
 	m_pEXIFDisplayCtl = NULL;
 	m_pWndButtonPanelCtl = NULL;
 	m_pInfoButtonPanelCtl = NULL;
+	m_pTitleBarPanelCtl = NULL;
 	m_pRotationPanelCtl = NULL;
 	m_pTiltCorrectionPanelCtl = NULL;
 	m_pUnsharpMaskPanelCtl = NULL;
@@ -319,6 +324,7 @@ void CMainDlg::SetStartupInfo(LPCTSTR sStartupFile, int nAutostartSlideShow, Hel
 
 LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/) {	
 	UpdateWindowTitle();
+	ApplyWindowTheme();
 
 	// set the scaling of the screen (DPI) compared to 96 DPI (design value)
 	CClientDC dc(this->m_hWnd);
@@ -371,6 +377,10 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 	m_pInfoButtonPanelCtl = new CInfoButtonPanelCtl(this, m_pImageProcPanelCtl->GetPanel());
 	m_pPanelMgr->AddPanelController(m_pInfoButtonPanelCtl);
 
+	// Create title bar panel (file path on top, left and window buttons on top, right)
+	m_pTitleBarPanelCtl = new CTitleBarPanelCtl(this);
+	m_pPanelMgr->AddPanelController(m_pTitleBarPanelCtl);
+
 	// Create zoom navigator
 	m_pZoomNavigatorCtl = new CZoomNavigatorCtl(this, m_pImageProcPanelCtl->GetPanel(), m_pNavPanelCtl->GetPanel());
 
@@ -421,10 +431,14 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 		SetCurrentWindowStyle();
 		if (!IsAdjustWindowToImage()) {
 			CRect windowRect = CMultiMonitorSupport::GetDefaultWindowRect();
-			this->SetWindowPos(HWND_TOP, windowRect.left, windowRect.top, windowRect.Width(), windowRect.Height(), SWP_NOZORDER | SWP_NOCOPYBITS);
+			this->SetWindowPos(HWND_TOP, windowRect.left, windowRect.top, windowRect.Width(), windowRect.Height(), SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
 		} else {
 			AdjustWindowToImage(true);
+			if (m_bTransparentTitleBar) {
+				this->SetWindowPos(NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+			}
 		}
+		ApplyWindowTheme();
 		if (sp.DefaultMaximized() || (sp.StickyWindowSize() && sp.StickyWindowMaximized())) {
 			this->ShowWindow(SW_MAXIMIZE);
 		}
@@ -879,7 +893,54 @@ LRESULT CMainDlg::OnNCHitTest(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHa
 		return HTCAPTION;
 	}
 
+	if (m_bTransparentTitleBar && !m_bFullScreenMode) {
+		// Provide resize borders and title-bar dragging because WS_CAPTION is removed.
+		const int SM_CXP_ADDEDBORDER = 92; // SM_CXPADDEDBORDER (unavailable under _WIN32_WINNT 0x0501)
+		CPoint pt(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+		CPoint ptClient(pt);
+		this->ScreenToClient(&ptClient);
+
+		bool bOnWindowButton = m_pTitleBarPanelCtl != NULL && m_pTitleBarPanelCtl->IsPointInButtonArea(ptClient);
+		if (!::IsZoomed(m_hWnd) && !bOnWindowButton) {
+			CRect windowRect;
+			this->GetWindowRect(&windowRect);
+			int nFrame = ::GetSystemMetrics(SM_CXSIZEFRAME) + ::GetSystemMetrics(SM_CXP_ADDEDBORDER);
+			bool bLeft = pt.x < windowRect.left + nFrame;
+			bool bRight = pt.x >= windowRect.right - nFrame;
+			bool bTop = pt.y < windowRect.top + nFrame;
+			bool bBottom = pt.y >= windowRect.bottom - nFrame;
+			if (bTop) return bLeft ? HTTOPLEFT : bRight ? HTTOPRIGHT : HTTOP;
+			if (bBottom) return bLeft ? HTBOTTOMLEFT : bRight ? HTBOTTOMRIGHT : HTBOTTOM;
+			if (bLeft) return HTLEFT;
+			if (bRight) return HTRIGHT;
+		}
+		if (m_pTitleBarPanelCtl != NULL && m_pTitleBarPanelCtl->IsPointInDragArea(ptClient)) {
+			return HTCAPTION;
+		}
+	}
+
 	bHandled = FALSE;  // if not moving window, considered unhandled, or else all the mouse button code stops working
+	return 0;
+}
+
+// Removes the visible WS_THICKFRAME border in transparent title bar mode while keeping resize hit-testing.
+LRESULT CMainDlg::OnNCCalcSize(UINT /*uMsg*/, WPARAM wParam, LPARAM lParam, BOOL& bHandled) {
+	if (!m_bTransparentTitleBar || m_bFullScreenMode || wParam == FALSE) {
+		bHandled = FALSE;
+		return 0;
+	}
+
+	NCCALCSIZE_PARAMS* pParams = (NCCALCSIZE_PARAMS*)lParam;
+	if (::IsZoomed(m_hWnd)) {
+		// Keep the frame inset when maximized so the image is not clipped past monitor bounds.
+		const int SM_CXP_ADDEDBORDER = 92;
+		int nFrameX = ::GetSystemMetrics(SM_CXSIZEFRAME) + ::GetSystemMetrics(SM_CXP_ADDEDBORDER);
+		int nFrameY = ::GetSystemMetrics(SM_CYSIZEFRAME) + ::GetSystemMetrics(SM_CXP_ADDEDBORDER);
+		pParams->rgrc[0].left += nFrameX;
+		pParams->rgrc[0].right -= nFrameX;
+		pParams->rgrc[0].top += nFrameY;
+		pParams->rgrc[0].bottom -= nFrameY;
+	}
 	return 0;
 }
 
@@ -1238,7 +1299,8 @@ LRESULT CMainDlg::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 	HMENU hMenuZoom = ::GetSubMenu(hMenuTrackPopup, SUBMENU_POS_ZOOM);
 	if (m_bSpanVirtualDesktop) ::CheckMenuItem(hMenuZoom,  IDM_SPAN_SCREENS, MF_CHECKED);
 	if (m_bFullScreenMode) ::CheckMenuItem(hMenuZoom,  IDM_FULL_SCREEN_MODE, MF_CHECKED);
-	if (m_bWindowBorderless) ::CheckMenuItem(hMenuZoom, IDM_HIDE_TITLE_BAR, MF_CHECKED);
+	if (m_bWindowBorderless && !m_bTransparentTitleBar) ::CheckMenuItem(hMenuZoom, IDM_HIDE_TITLE_BAR, MF_CHECKED);
+	if (m_bTransparentTitleBar) ::CheckMenuItem(hMenuZoom, IDM_TRANSPARENT_TITLE_BAR, MF_CHECKED);
 	if (m_bAlwaysOnTop) ::CheckMenuItem(hMenuZoom, IDM_ALWAYS_ON_TOP, MF_CHECKED);
 	if (IsAdjustWindowToImage() && IsImageExactlyFittingWindow()) ::CheckMenuItem(hMenuZoom, IDM_FIT_WINDOW_TO_IMAGE, MF_CHECKED);
 	HMENU hMenuAutoZoomMode = ::GetSubMenu(hMenuTrackPopup, SUBMENU_POS_AUTOZOOMMODE);
@@ -1269,6 +1331,7 @@ LRESULT CMainDlg::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 	if (m_bFullScreenMode) ::EnableMenuItem(hMenuZoom, IDM_FIT_WINDOW_TO_IMAGE, MF_BYCOMMAND | MF_GRAYED);
 	if (!m_bFullScreenMode) ::EnableMenuItem(hMenuZoom, IDM_SPAN_SCREENS, MF_BYCOMMAND | MF_GRAYED);
 	if (m_bFullScreenMode) ::EnableMenuItem(hMenuZoom, IDM_HIDE_TITLE_BAR, MF_BYCOMMAND | MF_GRAYED);
+	if (m_bFullScreenMode) ::EnableMenuItem(hMenuZoom, IDM_TRANSPARENT_TITLE_BAR, MF_BYCOMMAND | MF_GRAYED);
 
 	::EnableMenuItem(hMenuMovie, IDM_SLIDESHOW_START, MF_BYCOMMAND | MF_GRAYED);
 	::EnableMenuItem(hMenuMovie, IDM_MOVIE_START_FPS, MF_BYCOMMAND | MF_GRAYED);
@@ -1365,6 +1428,21 @@ LRESULT CMainDlg::OnDisplayChange(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lPa
 	ICCProfileTransform::RefreshMonitorProfile(m_hWnd);
 	bHandled = FALSE;
 	return 0;
+}
+
+LRESULT CMainDlg::OnSettingChange(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& bHandled) {
+	if (lParam != 0 && _tcsicmp((LPCTSTR)lParam, _T("ImmersiveColorSet")) == 0) {
+		ApplyWindowTheme();
+	}
+	bHandled = FALSE;
+	return 0;
+}
+
+void CMainDlg::ApplyWindowTheme() {
+	CSettingsProvider& sp = CSettingsProvider::This();
+	WindowsTheme::ApplyToWindow(m_hWnd,
+		WindowsTheme::ParseTheme(sp.WindowTheme()),
+		WindowsTheme::ParseBackdrop(sp.WindowBackdrop()));
 }
 
 LRESULT CMainDlg::OnEraseBackground(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, BOOL& bHandled) {
@@ -1896,58 +1974,46 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 			m_dZoom = -1;
 			StartLowQTimer(ZOOM_TIMEOUT);
 			this->SetWindowPos(NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
-			if (!m_bFullScreenMode && m_bMaximizedBeforeFullScreen) {
-				this->ShowWindow(SW_MAXIMIZE);
-				m_bMaximizedBeforeFullScreen = false;
+			if (!m_bFullScreenMode) {
+				ApplyWindowTheme();
+				if (m_bMaximizedBeforeFullScreen) {
+					this->ShowWindow(SW_MAXIMIZE);
+					m_bMaximizedBeforeFullScreen = false;
+				}
 			}
 			break;
 		case IDM_HIDE_TITLE_BAR:
 			if (!m_bFullScreenMode) {
-				// only available when full screen mode is not active
-
-				m_bWindowBorderless = !m_bWindowBorderless;
-				SetCurrentWindowStyle();
-
-				// get the size of the border to shift the window pos downwards
-				int windowCaptionHeight = Helpers::GetWindowCaptionSize();
-				double dZoom = -1;
-				CRect windowRect = Helpers::GetWindowRectMatchingImageSize(
-					m_hWnd, CSize(MIN_WND_WIDTH, MIN_WND_HEIGHT), HUGE_SIZE, dZoom, m_pCurrentImage, false, true, m_bWindowBorderless);
-
-				// don't try to adjust for an image that isn't loaded!
-				if (m_pCurrentImage != NULL)
-				{
-					// this is the new top to move it to so that the experience seems seamless
-					int newTop;
-					int t = m_pCurrentImage->OrigHeight();
-
-					// these are experimental values figured out through trial and error
-					// it appears if the caption size is odd, and just using /2,
-					// it causes the window to shift up one pixel at a time when going between borderless and not borderless repeatedly
-					// in other cases, it shifts downwards depending on rounding errors resizing the window and image... hard to hunt down but it's as good as it can get right now
-					if (windowCaptionHeight % 2 == 0) {
-						newTop = m_bWindowBorderless ?
-							windowRect.top + (windowCaptionHeight / 2) :
-							windowRect.top - (windowCaptionHeight / 2);
-					} else {
-						newTop = m_bWindowBorderless ?
-							windowRect.top + (windowCaptionHeight / 2) :
-							windowRect.top - (windowCaptionHeight / 2) + 1;
-					}
-
-					// tell the window the Frame has changed, not sure if it makes a difference
-					this->SetWindowPos(HWND_TOP, windowRect.left, newTop, windowRect.Width(), windowRect.Height(), SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
-
-					// don't auto adjust unless auto is selected in options
-					if (IsAdjustWindowToImage() && !(m_bAutoFitWndToImage && !IsImageExactlyFittingWindow())) {
-						AdjustWindowToImage(false);
-						this->Invalidate(FALSE);
-					}
-
-					StartLowQTimer(ZOOM_TIMEOUT);  // trigger a redraw as if zoom changed (might not be necessary)
+				if (m_bTransparentTitleBar) {
+					// Switch cleanly from transparent title bar to pure borderless mode.
+					m_bTransparentTitleBar = false;
+					m_bWindowBorderless = true;
+					SetCurrentWindowStyle();
+					this->SetWindowPos(NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+					this->Invalidate(FALSE);
+				} else {
+					SetWindowBorderless(!m_bWindowBorderless);
 				}
 			}
-
+			break;
+		case IDM_TRANSPARENT_TITLE_BAR:
+			if (!m_bFullScreenMode) {
+				m_bTransparentTitleBar = !m_bTransparentTitleBar;
+				if (m_bWindowBorderless == m_bTransparentTitleBar) {
+					SetCurrentWindowStyle();
+					this->SetWindowPos(NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+				} else {
+					SetWindowBorderless(m_bTransparentTitleBar);
+				}
+				if (m_pTitleBarPanelCtl != NULL) m_pTitleBarPanelCtl->UpdateFilePath();
+				ApplyWindowTheme();
+				this->Invalidate(FALSE);
+			}
+			break;
+		case IDM_MAXIMIZE_RESTORE:
+			if (!m_bFullScreenMode) {
+				this->ShowWindow(::IsZoomed(m_hWnd) ? SW_RESTORE : SW_MAXIMIZE);
+			}
 			break;
 		case IDM_ALWAYS_ON_TOP:
 			ToggleAlwaysOnTop();
@@ -2225,11 +2291,56 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 // Setting window styles have gotten out of hand with the addition of no title bar
 // instead of each call trying to figure out the logic, consolidate it to one function
 LONG CMainDlg::SetCurrentWindowStyle() {
+	LONG nStyle = this->GetWindowLongW(GWL_STYLE);
 	if (!m_bWindowBorderless) {
-		return this->SetWindowLongW(GWL_STYLE, this->GetWindowLongW(GWL_STYLE) | WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+		return this->SetWindowLongW(GWL_STYLE, nStyle | WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+	} else if (m_bTransparentTitleBar) {
+		// Keep WS_THICKFRAME so border resizing remains available; OnNCCalcSize removes the drawn border.
+		return this->SetWindowLongW(GWL_STYLE, (nStyle & ~WS_CAPTION) | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_VISIBLE);
 	} else {
-		return this->SetWindowLongW(GWL_STYLE, this->GetWindowLongW(GWL_STYLE) & ~WS_OVERLAPPEDWINDOW | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_VISIBLE);  // lose resizing
+		return this->SetWindowLongW(GWL_STYLE, nStyle & ~WS_OVERLAPPEDWINDOW | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_VISIBLE);  // lose resizing
 		// just doing (& ~WS_CAPTION) leads to having a sliver of white bar on top but allows for resizing
+	}
+}
+
+// Switches the window between showing a system title bar and being borderless.
+// Compensates the vertical position so the displayed image stays anchored.
+void CMainDlg::SetWindowBorderless(bool bBorderless) {
+	if (m_bFullScreenMode || m_bWindowBorderless == bBorderless) {
+		return;
+	}
+
+	m_bWindowBorderless = bBorderless;
+	SetCurrentWindowStyle();
+
+	int windowCaptionHeight = Helpers::GetWindowCaptionSize();
+	double dZoom = -1;
+	CRect windowRect = Helpers::GetWindowRectMatchingImageSize(
+		m_hWnd, CSize(MIN_WND_WIDTH, MIN_WND_HEIGHT), HUGE_SIZE, dZoom, m_pCurrentImage, false, true, m_bWindowBorderless);
+
+	if (m_pCurrentImage != NULL) {
+		int newTop;
+		if (windowCaptionHeight % 2 == 0) {
+			newTop = m_bWindowBorderless ?
+				windowRect.top + (windowCaptionHeight / 2) :
+				windowRect.top - (windowCaptionHeight / 2);
+		} else {
+			newTop = m_bWindowBorderless ?
+				windowRect.top + (windowCaptionHeight / 2) :
+				windowRect.top - (windowCaptionHeight / 2) + 1;
+		}
+		this->SetWindowPos(HWND_TOP, windowRect.left, newTop, windowRect.Width(), windowRect.Height(), SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+		if (IsAdjustWindowToImage() && !(m_bAutoFitWndToImage && !IsImageExactlyFittingWindow())) {
+			AdjustWindowToImage(false);
+			this->Invalidate(FALSE);
+		}
+		StartLowQTimer(ZOOM_TIMEOUT);
+	} else {
+		this->SetWindowPos(NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+		this->Invalidate(FALSE);
+	}
+	if (!m_bWindowBorderless) {
+		ApplyWindowTheme();
 	}
 }
 

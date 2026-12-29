@@ -111,6 +111,9 @@
     <ClCompile Include="WorkThread.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="WindowsTheme.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="XMMImage.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -177,6 +180,9 @@
     <ClCompile Include="WndButtonPanelCtl.cpp">
       <Filter>Source Files\Panels</Filter>
     </ClCompile>
+    <ClCompile Include="TitleBarPanelCtl.cpp">
+      <Filter>Source Files\Panels</Filter>
+    </ClCompile>
     <ClCompile Include="ZoomNavigatorCtl.cpp">
       <Filter>Source Files\Panels</Filter>
     </ClCompile>
@@ -199,6 +205,9 @@
       <Filter>Source Files\Dialogs</Filter>
     </ClCompile>
     <ClCompile Include="TransformPanel.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="TitleBarPanel.cpp">
       <Filter>Source Files\GUI</Filter>
     </ClCompile>
     <ClCompile Include="TiltCorrectionPanel.cpp">
@@ -383,6 +392,9 @@
     <ClInclude Include="WorkThread.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="WindowsTheme.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="XMMImage.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -446,6 +458,9 @@
     <ClInclude Include="WndButtonPanelCtl.h">
       <Filter>Header Files\Panels</Filter>
     </ClInclude>
+    <ClInclude Include="TitleBarPanelCtl.h">
+      <Filter>Header Files\Panels</Filter>
+    </ClInclude>
     <ClInclude Include="ZoomNavigatorCtl.h">
       <Filter>Header Files\Panels</Filter>
     </ClInclude>
@@ -471,6 +486,9 @@
       <Filter>Header Files\Dialogs</Filter>
     </ClInclude>
     <ClInclude Include="TransformPanel.h">
+      <Filter>Header Files\GUI</Filter>
+    </ClInclude>
+    <ClInclude Include="TitleBarPanel.h">
       <Filter>Header Files\GUI</Filter>
     </ClInclude>
     <ClInclude Include="TiltCorrectionPanel.h">
