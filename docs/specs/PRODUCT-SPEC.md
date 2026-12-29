@@ -2,7 +2,7 @@
 title: "JPEGView-nt — Product Specification"
 status: approved
 owner: "TheMRVX"
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 related_specs: []
 ---
 
@@ -26,7 +26,7 @@ Windows users need a lightweight, portable, keyboard-first image viewer that ope
 
 - 32-bit (`Win32` / x86) binaries or Windows XP/7/8 support.
 - WiX MSI installer packages (portable ZIP distribution only).
-- Execution on CPUs without AVX2 support (unless separately approved under Issue `#22`).
+- Native Windows on ARM64 binaries (unless separately approved under Issue `#22`).
 - Rendering external files or embedded `data:` raster images inside `<image>` tags in SVGs (disabled intentionally for security).
 - Built-in PDF document viewing (previously prototyped with PDFium and removed).
 
@@ -39,7 +39,7 @@ Windows users need a lightweight, portable, keyboard-first image viewer that ope
 
 ## Acceptance Criteria
 
-- Portable ZIP launches directly on 64-bit Windows 10/11 with an AVX2-capable CPU and saves settings alongside `JPEGView.exe` by default.
+- Portable ZIP launches directly on 64-bit Windows 10/11 (any x64/SSE2 CPU, with automatic runtime AVX2 acceleration when supported) and saves settings alongside `JPEGView.exe` by default.
 - Built-in and WIC/RAW formats open and cycle within the same folder without crashing on malformed headers or exceeding the 500M-pixel x64 safety cap.
 - SVG/SVGZ files render vector graphics only; `<image>` references never trigger SMB/NTLM network requests or `stb_image` decoding.
 - All documentation, INI templates, scripts, and GitHub workflows default to English (#1) with Japanese (#2) preserved intact.

@@ -211,7 +211,8 @@ CPUType ProbeCPU(void) {
 	}
 
 #ifdef _WIN64
-	return ProbeSSEorAVX2(); // 64 bit always supports at least SSE
+	cpuType = ProbeSSEorAVX2(); // 64 bit always supports at least SSE2
+	return cpuType;
 #else
 	// Structured exception handling is mandatory, try/catch(...) does not catch such severe stuff.
 	cpuType = CPU_Generic;

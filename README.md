@@ -10,7 +10,7 @@ unzip it and open a picture.
 This is my fork of [aviscaerulea/jpegview-nt](https://github.com/aviscaerulea/jpegview-nt),
 which in turn builds on [sylikc/jpegview](https://github.com/sylikc/jpegview)
 (`v1.3.46.0`, commit `efd55a1`). Compared to sylikc's version it opens more
-formats (SVG, newer HEIC/AVIF/JPEG XL decoders), uses AVX2 and more CPU cores,
+formats (SVG, newer HEIC/AVIF/JPEG XL decoders), uses runtime AVX2 SIMD and more CPU cores,
 and fixes a number of crashes and hangs. See [CHANGELOG.txt](CHANGELOG.txt) for
 the details.
 
@@ -33,8 +33,7 @@ perspective on the fly, run a slideshow over a folder, and switch the UI between
 
 ## Download
 
-You need 64-bit Windows 10 or 11 and a CPU with AVX2 (roughly anything from
-2013 onwards — Intel Haswell / AMD Excavator or newer).
+You need 64-bit Windows 10 or 11 (any x64 CPU with SSE2; AVX2 is used automatically when supported).
 
 1. Grab the ZIP from the [latest release](https://github.com/TheMRVX/jpegview-nt/releases/latest).
 2. Extract it somewhere you can write to.
@@ -100,7 +99,6 @@ that.
 ## Known limitations
 
 - x64 only. No 32-bit build, no MSI.
-- Won't start without AVX2.
 - The exe isn't signed, so SmartScreen will complain the first time.
 - Images embedded inside SVG files are deliberately not loaded.
 - The help files in `doc/` come from upstream and don't mention fork-specific

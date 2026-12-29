@@ -16,7 +16,7 @@ See [2026-12-29-wave-1-2-stabilization-and-ports.md](../archive/tracking/2026-12
 - [ ] **T-08: Evaluate Wave 3 UX pack and exploratory items** (Issues `#21`–`#25`)
   - **Priority:** Won't (this cycle)
   - **Files:** To be scoped via `/specify` when prioritized
-  - **Scope:** UX pack (`#21`), ARM64 / non-AVX2 (`#22`), archives (`#23`), HDR (`#24`), niche formats (`#25`).
+  - **Scope:** UX pack (`#21`), ARM64 (`#22`; non-AVX2 x64 resolved via ADR-0005), archives (`#23`), HDR (`#24`), niche formats (`#25`).
   - **Verify:** Individual spec + ADR approval prior to implementation.
 
 ## Documentation Tasks

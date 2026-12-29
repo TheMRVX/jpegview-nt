@@ -14,7 +14,7 @@ related_specs:
 This specification translates [Product Specification](PRODUCT-SPEC.md) into the concrete Windows C++17 engineering design of `TheMRVX/jpegview-nt`.
 
 - **Lineage:** `TheMRVX/jpegview-nt` → forked from `aviscaerulea/jpegview-nt` → forked from `sylikc/jpegview` (`v1.3.46.0` / `master`, commit `efd55a1`).
-- **Toolchain:** Visual Studio 2022 (`v143` toolset pinned in `.vcxproj`) or VS 2026 (`/p:PlatformToolset=v145`), C++17, `/MT` static CRT for `JPEGView.exe`, `/MD` dynamic CRT for prebuilt codec DLLs, `/arch:AVX2` in `Release|x64`.
+- **Toolchain:** Visual Studio 2022 (`v143` toolset pinned in `.vcxproj`) or VS 2026 (`/p:PlatformToolset=v145`), C++17, `/MT` static CRT for `JPEGView.exe`, `/MD` dynamic CRT for prebuilt codec DLLs, SSE2 baseline in `Release|x64` with per-file `/arch:AVX2` on `ApplyFilterAVX.cpp` and runtime CPUID dispatch (ADR-0005).
 - **CI/CD:** GitHub Actions on `windows-2022` (`Build x64 (Release)`, `Release`, `CodeQL c-cpp`) and `ubuntu-latest` (`CodeQL python/actions`, `Gitleaks`, `Docs CI`).
 
 ## 2. Goals and Non-Goals
@@ -102,6 +102,7 @@ Pixel and file-size ceilings (`src/JPEGView/MaxImageDef.h`): `MAX_IMAGE_PIXELS =
 - **English primary vs Japanese primary docs:** Recorded in [ADR-0001](../decisions/0001-english-primary-japanese-secondary-language-policy.md).
 - **Retaining 500M px cap & pinned codec binaries vs raising limits / auto-bumping submodules:** Recorded in [ADR-0002](../decisions/0002-x64-avx2-500m-pixel-cap-and-bundled-library-constraints.md).
 - **CodeQL Advanced Setup (`windows-2022`) vs GitHub Default Setup (Linux):** Recorded in [ADR-0003](../decisions/0003-windows-codeql-advanced-setup-and-ci-modernization.md).
+- **Universal x64 SSE2 baseline + runtime AVX2 dispatch vs global `/arch:AVX2`:** Recorded in [ADR-0005](../decisions/0005-universal-x64-sse2-baseline-with-runtime-avx2-dispatch.md).
 
 ## 8. Migration, Rollout, and Rollback
 
