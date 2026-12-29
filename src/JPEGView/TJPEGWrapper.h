@@ -1,7 +1,7 @@
 
 #pragma once
 
-enum TJSAMP;
+#include "libjpeg-turbo\include\turbojpeg.h"
 
 class TurboJpeg
 {
@@ -18,6 +18,10 @@ public:
 						 int *pXDensity = NULL,     // optional horizontal pixel density
 						 int *pYDensity = NULL);    // optional vertical pixel density
 
+	// Estimates the quality (1..100) of a JPEG stream from its luminance DQT quantization table.
+	// Returns -1 if quality cannot be determined (e.g. not a JPEG or tables missing).
+	static int EstimateQuality(const void *buffer, int sizebytes);
+
 	// Compress image data into JPEG stream, returns compressed data.
 	// The returned buffer must be freed with Free()!
 	static void * Compress(const void *buffer, // address of image in memory, format must be 3 bytes per pixel BRGBGR with padding to 4 byte boundary
@@ -28,7 +32,8 @@ public:
 						 int quality=75, // image quality as a percentage
 						 int densityUnits=0, // JFIF density units (0=aspect, 1=dpi, 2=dpcm)
 						 int xDensity=1,     // horizontal pixel density
-						 int yDensity=1);    // vertical pixel density
+						 int yDensity=1,     // vertical pixel density
+						 TJSAMP chromoSamp=TJSAMP_420); // chroma subsampling to use when encoding
 
 	// Free buffer allocated by Compress
 	static void Free(void* buffer);

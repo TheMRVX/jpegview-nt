@@ -638,6 +638,7 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 					request->OutOfMemory = request->Image == NULL && isOutOfMemory;
 					if (request->Image != NULL) {
 						request->Image->SetJPEGComment(Helpers::GetJPEGComment(pBuffer, nFileSize));
+						request->Image->SetJPEGQuality(TurboJpeg::EstimateQuality(pBuffer, (int)nFileSize));
 						int nUnits = 0, nXDen = 0, nYDen = 0;
 						if (ParseJFIFDensity(pBuffer, (int)nFileSize, nUnits, nXDen, nYDen)) {
 							request->Image->SetDensity(nUnits, nXDen, nYDen);
@@ -678,6 +679,7 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 					TraceLog("[JPEG] CJPEGImage ctor done  image=%p", request->Image);
 					request->Image->SetJPEGComment(Helpers::GetJPEGComment(pBuffer, nFileSize));
 					request->Image->SetJPEGChromoSampling(eChromoSubSampling);
+					request->Image->SetJPEGQuality(TurboJpeg::EstimateQuality(pBuffer, (int)nFileSize));
 					request->Image->SetDensity(nDensityUnits, nXDensity, nYDensity);
 					TraceLog("[JPEG] image setup complete");
 				} else if (bOutOfMemory) {

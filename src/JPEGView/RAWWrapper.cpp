@@ -92,6 +92,7 @@ CJPEGImage* RawReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool b
 
 			Image->SetJPEGComment(Helpers::GetJPEGComment(thumb->data, thumb->data_size));
 			Image->SetJPEGChromoSampling(eChromoSubSampling);
+			Image->SetJPEGQuality(TurboJpeg::EstimateQuality(thumb->data, thumb->data_size));
 		}
 		RawProcessor.dcraw_clear_mem(thumb);
 	}

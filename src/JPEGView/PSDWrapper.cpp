@@ -531,6 +531,7 @@ CJPEGImage* PsdReader::ReadThumb(LPCTSTR strFileName, bool& bOutOfMemory)
 				nChannels, Helpers::CalculateJPEGFileHash(pBuffer, nJpegSize), IF_JPEG_Embedded, false, 0, 1, 0);
 			Image->SetJPEGComment(Helpers::GetJPEGComment(pBuffer, nJpegSize));
 			Image->SetJPEGChromoSampling(eChromoSubSampling);
+			Image->SetJPEGQuality(TurboJpeg::EstimateQuality(pBuffer, nJpegSize));
 		}
 
 	} catch(...) {

@@ -2,6 +2,14 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- Added source JPEG quality and chroma subsampling preservation on save (#16):
+  * Added zigzag-aware TurboJpeg::EstimateQuality() parsing DQT luminance
+    table 0 across multi-table segments with strict bounds checks.
+  * Preserved source TJSAMP subsampling (444/422/420/440) when compressing
+    JPEGs and clamped quality to 1..100.
+  * Changed default JPEGSaveQuality to 0 (auto: reuse source JPEG quality
+    when known, otherwise 85) across SettingsProvider, JPEGView.ini, and
+    JPEGView.ini.tpl.
 - Fixed ICC color management, APNG concurrency, and rendering flicker (#12, #13):
   * Color management (#12): made ICCProfileTransform thread-safe with RAII
     locking and automatic Windows monitor ICC lookup (GetICMProfileW,

@@ -1,7 +1,7 @@
 # Plan: Upstream Stabilization & Integration Roadmap
 
 - **Specs:** [PRODUCT-SPEC.md](../specs/PRODUCT-SPEC.md), [TECHNICAL-SPEC.md](../specs/TECHNICAL-SPEC.md)
-- **Branch / Worktree:** `fix/icc-apng-rendering` (Wave 2 PR 3 `#12`–`#13`; `T-07` `#16`–`#20` next)
+- **Branch / Worktree:** `feat/jpeg-preserve-quality-subsampling` (Wave 2 PR 4 `#16`; `#17`–`#20` next)
 
 ## Wave 1 — Quick Wins & Safe Upstream Ports
 
@@ -43,7 +43,7 @@
   - **Scope:** Eliminate exit crash/UAF/thread-pool races (`#6`), preserve non-opaque alpha on crop/save and JPEG DPI/EXIF (`#7`), fix double-backslash wallpaper path and preserve Windows `WallpaperStyle` (`#8`), and fix `OverwriteOriginalFileWithoutSaveDialog`, minimal user INI stub, `StickyWindowMaximized=false`, fullscreen maximize restore, and GIF `KeepParameters` (`#9`).
   - **Verify:** `Build Release|x64`, `CodeQL`, `Gitleaks`, `Docs CI`, and INI parity check green; manual repro verification on Windows.
 
-- [x] **T-06b: Fix ICC color management, APNG concurrency, and zoom/open flicker** (`fix/icc-apng-rendering` — closes `#12`, `#13`)
+- [x] **T-06b: Fix ICC color management, APNG concurrency, and zoom/open flicker** (PR `#34`, merged — closes `#12`, `#13`)
   - **Priority:** Should
   - **Files:** `ICCProfileTransform.*`, `JXLWrapper.*`, `PNGWrapper.*`, `WEBPWrapper.*`, `AVIFWrapper.*`, `TJPEGWrapper.cpp`, `RAWWrapper.cpp`, `ImageLoadThread.*`, `JPEGProvider.cpp`, `PaintMemDCMgr.*`, `PanelMgr.cpp`, `ZoomNavigator*.*`, `CropCtl.*`, `MainDlg.*`
   - **Scope:** Auto monitor ICC via `GetICMProfileW`, `lcms2` routing for JPEG/PNG/JXL 16-bit XYB/WebP/AVIF/RAW (`#12`), thread-safe file-keyed animated caches with RAII locks and APNG `fcTL`/hidden-first-frame/`setjmp` fixes keeping ADR-0002 library pins (`libpng-apng 1.6.40`, `zlib 1.3`, 500M px cap), and double-buffered `OnPaint` / synchronous `AdjustWindowToImage` / dark background open (`#13`).
@@ -61,7 +61,9 @@
 - [ ] **T-07: Selectively port Wave 2 features** (Issues `#16`–`#20`)
   - **Priority:** Could
   - **Files:** `TJPEGWrapper`/`SaveImage` (`#16`), `DDSWrapper`/`BcnDecode` (`#17`), `JXLWrapper` write API without downgrading DLLs (`#18`), `JPEGView.cpp` `/converttojpeg` (`#19`), `TitleBarPanel` (`#20`)
-  - **Scope:** Run `/specify` and `/plan` before each feature PR; preserve ADR-0002 bundled library pins.
+  - **Scope:**
+    - [x] `#16`: Preserve source JPEG quality (zigzag-aware DQT estimation) and chroma subsampling on save (`JPEGSaveQuality=0` default) (`feat/jpeg-preserve-quality-subsampling`).
+    - [ ] `#17`–`#20`: Run `/specify` and `/plan` before each feature PR; preserve ADR-0002 bundled library pins.
   - **Verify:** `Build Release|x64`, `CodeQL (c-cpp)`, and `Docs CI` green.
 
 ## Wave 3 — Backlog & Exploratory Roadmap

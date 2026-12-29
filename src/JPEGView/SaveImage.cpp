@@ -185,7 +185,8 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 	int nXDensity = pImage->GetXDensity();
 	int nYDensity = pImage->GetYDensity();
 	unsigned char* pTargetStream = (unsigned char*) TurboJpeg::Compress(pData, nWidth, nHeight, 
-		nJPEGStreamLen, bOutOfMemory, nQuality, nDensityUnits, nXDensity, nYDensity);
+		nJPEGStreamLen, bOutOfMemory, nQuality, nDensityUnits, nXDensity, nYDensity,
+		pImage->GetJPEGChromoSampling());
 	if (pTargetStream == NULL) {
 		return NULL;
 	}
@@ -462,10 +463,19 @@ bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, const CImageP
 	__int64 nPixelHash = 0;
 	if (eFileFormat == IF_JPEG || eFileFormat == IF_JPEG_Embedded) {
 		// Save JPEG not over GDI+ - we want to keep the meta-data if there is meta-data
+		// Prefer the original JPEG quality when known so saving does not inflate or degrade the file (JPEGSaveQuality=0).
+		int nConfiguredQuality = CSettingsProvider::This().JPEGSaveQuality();
+		int nQuality = nConfiguredQuality;
+		if (nConfiguredQuality == 0) {
+			nQuality = pImage->GetJPEGQuality();
+			if (nQuality < 1 || nQuality > 100) {
+				nQuality = 85;
+			}
+		}
 		int nJPEGStreamLen;
 		bool tjFreeNeeded;
 		void* pCompressedJPEG = CompressAndSave(sFileName, pImage, pDIB24bpp, imageSize.cx, imageSize.cy, 
-			CSettingsProvider::This().JPEGSaveQuality(), nJPEGStreamLen, tjFreeNeeded, true, !bFullSize);
+			nQuality, nJPEGStreamLen, tjFreeNeeded, true, !bFullSize);
 		bSuccess = pCompressedJPEG != NULL;
 		if (bSuccess) {
 			nPixelHash = Helpers::CalculateJPEGFileHash(pCompressedJPEG, nJPEGStreamLen);
