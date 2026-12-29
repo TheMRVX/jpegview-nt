@@ -9,10 +9,8 @@ $items = @(
     '*.ini',
     '*.ini.tpl',
     'KeyMap.txt.default',
-    'KeyMap.txt.default_ru',
     'NavPanel.png',
-    'symbols.km',
-    'LICENSE.txt'
+    'symbols.km'
 )
 
 foreach ($item in $items) {
@@ -21,6 +19,12 @@ foreach ($item in $items) {
 
 Copy-Item "$srcDir/language" $tempDir -Recurse
 Copy-Item "$srcDir/doc" $tempDir -Recurse
+
+# License texts (GPL, third-party notices) live in the repo root, not the build output
+foreach ($item in @('LICENSE', 'COPYING.txt', 'THIRD-PARTY-NOTICES.md')) {
+    Copy-Item $item $tempDir
+}
+Copy-Item 'licenses' $tempDir -Recurse
 
 Write-Host "Temp directory created: $tempDir"
 $fileCount = (Get-ChildItem $tempDir -Recurse | Measure-Object).Count

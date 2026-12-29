@@ -70,7 +70,7 @@ Fallback order on decode failure:
 
 ## 4. Data Model and Interface Contracts
 
-- **Configuration Contract:** `src/JPEGView/Config/JPEGView.ini` (global defaults, English comments) and `src/JPEGView/Config/JPEGView.ini.tpl` (user template, omits `StoreToEXEPath`). A Japanese-commented reference copy is kept in `src/JPEGView/Config/doc/JPEGView.ja.ini`. Every key/value edit must preserve parity unless intentionally changed by spec.
+- **Configuration Contract:** `src/JPEGView/Config/JPEGView.ini` (global defaults, English comments) and `src/JPEGView/Config/JPEGView.ini.tpl` (user template, omits `StoreToEXEPath`). Every key/value edit must preserve parity unless intentionally changed by spec.
 - **Localization Contract:** `src/JPEGView/Config/language/strings_*.txt` (29 languages, UTF-8 without BOM, tab-separated `key\tvalue`, loaded by `CNLS`; includes Dutch `nl` and revised Taiwan Traditional Chinese `zh-tw`).
 - **WICLoader ABI:** Delay-loaded DLL (`src/WICLoader/WICLoader.cpp`) exporting `WICPresent()` and `LoadImageWithWIC(...)` using caller-supplied allocator/deallocator callbacks to decouple CRT heaps.
 - **Key Defaults (Fork Policy):** `StoreToEXEPath=true`, `SkipFileOpenDialogOnStartup=true`, `NavigateWithMouseWheel=true`, `IniEditor=system`, `ShowFullScreen=false`, `DefaultWindowRect=auto`, `FileDisplayOrder=FileName`, `AutoZoomModeFullscreen=FitNoZoom`, `WrapAroundFolder=false`, `ReadAheadBuffers=5`, `CPUCoresUsed=0`.

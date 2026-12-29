@@ -2,8 +2,6 @@
 
 ; This user INI file was generated from the JPEGView.ini.tpl template.
 ; Settings in this file override the global INI file located in the EXE folder.
-;
-; Japanese-commented reference / 日本語コメント版リファレンス: doc/JPEGView.ja.ini
 
 
 ; *****************************************************************************

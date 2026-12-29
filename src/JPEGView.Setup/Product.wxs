@@ -248,10 +248,7 @@
 			<Feature Id="Docs" Title="Documentation">
 				<ComponentRef Id="LICENSE.txt"/>
 				<ComponentRef Id="readme.html"/>
-				<ComponentRef Id="readme_ru.html"/>
-				<ComponentRef Id="readme_uk.html"/>
 				<ComponentRef Id="KeyMap_README.html"/>
-				<ComponentRef Id="KeyMap_README_ru.html"/>
 			</Feature>
 			<Feature Id="Localization" Title="Localization Strings">
 				<ComponentRef Id="strings.txt" />
@@ -570,17 +567,8 @@
 					<Component Id="readme.html" Guid="*">
 						<File Id="readme.html" Name="readme.html" Source="$(var.JPEGView.TargetDir)readme.html" />
 					</Component>
-					<Component Id="readme_ru.html" Guid="*">
-						<File Id="readme_ru.html" Name="readme_ru.html" Source="$(var.JPEGView.TargetDir)readme_ru.html" />
-					</Component>
-					<Component Id="readme_uk.html" Guid="*">
-						<File Id="readme_uk.html" Name="readme_uk.html" Source="$(var.JPEGView.TargetDir)readme_uk.html" />
-					</Component>
 					<Component Id="KeyMap_README.html" Guid="*">
 						<File Id="KeyMap_README.html" Name="KeyMap-README.html" Source="$(var.JPEGView.TargetDir)KeyMap-README.html" />
-					</Component>
-					<Component Id="KeyMap_README_ru.html" Guid="*">
-						<File Id="KeyMap_README_ru.html" Name="KeyMap-README_ru.html" Source="$(var.JPEGView.TargetDir)KeyMap-README_ru.html" />
 					</Component>
 
 
