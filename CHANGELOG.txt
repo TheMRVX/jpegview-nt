@@ -2,6 +2,15 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- Added self-contained DirectDraw Surface (DDS) format support (#17):
+  * Added DDSWrapper and hardened public-domain (CC0) BC1-BC7 decoder
+    (BcnDecode) adapted from Pillow with zero external DLL dependencies.
+  * Supported uncompressed RGB/RGBA/luminance/alpha/palette8, FourCC
+    (DXT1-DXT5, ATI1/ATI2, BC4U/BC4S, BC5U/BC5S), and DX10 (BC1-BC7,
+    R8G8B8A8, B8G8R8A8, B8G8R8X8, R8) surfaces.
+  * Enforced header size, 500M px/65535 dimension caps, pre-allocation
+    file-size checks, non-multiple-of-4 block clipping, UB-safe shifts,
+    DXT2/DXT4 unpremultiplication, and straight-alpha preservation.
 - Added source JPEG quality and chroma subsampling preservation on save (#16):
   * Added zigzag-aware TurboJpeg::EstimateQuality() parsing DQT luminance
     table 0 across multi-table segments with strict bounds checks.

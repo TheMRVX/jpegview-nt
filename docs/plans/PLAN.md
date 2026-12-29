@@ -1,7 +1,7 @@
 # Plan: Upstream Stabilization & Integration Roadmap
 
 - **Specs:** [PRODUCT-SPEC.md](../specs/PRODUCT-SPEC.md), [TECHNICAL-SPEC.md](../specs/TECHNICAL-SPEC.md)
-- **Branch / Worktree:** `feat/jpeg-preserve-quality-subsampling` (Wave 2 PR 4 `#16`; `#17`–`#20` next)
+- **Branch / Worktree:** `feat/dds-format-support` (Wave 2 PR 5 `#17`; `#18`–`#20` next)
 
 ## Wave 1 — Quick Wins & Safe Upstream Ports
 
@@ -62,9 +62,17 @@
   - **Priority:** Could
   - **Files:** `TJPEGWrapper`/`SaveImage` (`#16`), `DDSWrapper`/`BcnDecode` (`#17`), `JXLWrapper` write API without downgrading DLLs (`#18`), `JPEGView.cpp` `/converttojpeg` (`#19`), `TitleBarPanel` (`#20`)
   - **Scope:**
-    - [x] `#16`: Preserve source JPEG quality (zigzag-aware DQT estimation) and chroma subsampling on save (`JPEGSaveQuality=0` default) (`feat/jpeg-preserve-quality-subsampling`).
-    - [ ] `#17`–`#20`: Run `/specify` and `/plan` before each feature PR; preserve ADR-0002 bundled library pins.
-  - **Verify:** `Build Release|x64`, `CodeQL (c-cpp)`, and `Docs CI` green.
+    - [x] `#16`: Preserve source JPEG quality (zigzag-aware DQT estimation) and chroma subsampling on save (`JPEGSaveQuality=0` default) (PR `#35`, merged).
+    - [x] `#17`: Add self-contained DirectDraw Surface (`.dds`) decoding via `DDSWrapper` + hardened public-domain (CC0) `BcnDecode` (`feat/dds-format-support`).
+    - [ ] `#18`–`#20`: Run `/specify` and `/plan` before each feature PR; preserve ADR-0002 bundled library pins.
+  - **Verify:** `AC-17-01`–`AC-17-04`; `Build Release|x64`, `CodeQL (c-cpp)`, and `Docs CI` green.
+
+  | AC-ID | Priority | Condition | Requirement | Verification |
+  | --- | --- | --- | --- | --- |
+  | `AC-17-01` | P0 | Happy | `DDSWrapper` decodes uncompressed RGB/RGBA/luminance/alpha/palette8, FourCC (`DXT1`–`DXT5`, `ATI1`/`ATI2`, `BC4U`/`BC4S`, `BC5U`/`BC5S`), and DX10 (`BC1`–`BC7`, `R8G8B8A8`, `B8G8R8A8`, `B8G8R8X8`, `R8`) surfaces to 32bpp straight-alpha BGRA with zero external DLLs. | ASan/UBSan BCn harness, `Build Release\|x64`, `CodeQL` |
+  | `AC-17-02` | P0 | Boundary | Non-multiple-of-4 BC1–BC7 dimensions (`1x1`, `3x5`, `5x3`, `7x9`) clip per pixel with `size_t` indexing; `BC4`/`BC5`/`BC6H` emit opaque alpha (`255`); `DXT2`/`DXT4` unpremultiply alpha before `ExtractAlphaChannel`. | ASan/UBSan BCn harness, `Build Release\|x64`, `CodeQL` |
+  | `AC-17-03` | P0 | Negative | Malformed headers (`dwSize != 124`, `pixelFormat.dwSize != 32`), zero/oversized dimensions (`> 65535` or `> 500M` px per ADR-0002), truncated files (checked against `remainingBytes` before allocation), invalid BC6H mode `0x1F`, NaN/Inf half-floats, and `mask == 0` / high-bit masks never crash, overflow, or invoke UB. | ASan/UBSan BCn harness, `Build Release\|x64`, `CodeQL` |
+  | `AC-17-04` | P1 | Integration | `.dds` is detected by magic bytes (`"DDS "`) and extension (`Helpers::GetImageFormat`, `FileList`, `FileExtensionsDlg`), uses `new(std::nothrow)[]`/`delete[]` ownership matching `~CJPEGImage()`, and preserves straight alpha on `CImageLoadThread`. | `Build Release\|x64`, `CodeQL`, `Docs CI` |
 
 ## Wave 3 — Backlog & Exploratory Roadmap
 

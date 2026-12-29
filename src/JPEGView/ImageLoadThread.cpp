@@ -27,6 +27,7 @@
 #include "WEBPWrapper.h"
 #include "QOIWrapper.h"
 #include "PSDWrapper.h"
+#include "DDSWrapper.h"
 #include "MaxImageDef.h"
 
 
@@ -85,6 +86,8 @@ static EImageFormat GetImageFormat(LPCTSTR sFileName) {
 		return IF_QOI;
 	} else if (header[0] == '8' && header[1] == 'B' && header[2] == 'P' && header[3] == 'S') {
 		return IF_PSD;
+	} else if (nSize >= 4 && header[0] == 'D' && header[1] == 'D' && header[2] == 'S' && header[3] == ' ') {
+		return IF_DDS;
 	} else if (nSize >= 4 && header[0] == 0xd7 && header[1] == 0xcd && header[2] == 0xc6 && header[3] == 0x9a) {
 		return IF_WMF;
 	}
@@ -486,6 +489,10 @@ void CImageLoadThread::ProcessRequest(CRequestBase& request) {
 		case IF_QOI:
 			DeleteCachedGDIBitmap();
 			ProcessReadQOIRequest(&rq);
+			break;
+		case IF_DDS:
+			DeleteCachedGDIBitmap();
+			ProcessReadDDSRequest(&rq);
 			break;
 		case IF_WIC:
 			DeleteCachedGDIBitmap();
@@ -1337,6 +1344,29 @@ void CImageLoadThread::ProcessReadWICRequest(CRequest* request) {
 		}
 	} catch (...) {
 		// fatal error in WIC
+	}
+}
+
+void CImageLoadThread::ProcessReadDDSRequest(CRequest* request) {
+	try {
+		int nWidth = 0, nHeight = 0;
+		// DDSWrapper returns a new[] BGRA buffer whose ownership transfers to CJPEGImage (~CJPEGImage delete[]).
+		void* pPixelData = DDSWrapper::ReadImage(nWidth, nHeight, request->OutOfMemory, request->FileName);
+		if (pPixelData != NULL) {
+			std::unique_ptr<uint8[]> pOrigAlpha;
+			COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+			// Capture straight alpha before compositing onto background color (NULL when fully opaque).
+			pOrigAlpha.reset(ExtractAlphaChannel((const uint32*)pPixelData, nWidth, nHeight));
+			AlphaBlendBackgroundParallel((uint32*)pPixelData, nWidth * nHeight);
+			request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, NULL, 4, 0, IF_DDS, false, 0, 1, 0);
+			if (pOrigAlpha) {
+				request->Image->SetOriginalAlpha(pOrigAlpha.release(), bgColor);
+			}
+		}
+	} catch (...) {
+		delete request->Image;
+		request->Image = NULL;
+		request->ExceptionError = true;
 	}
 }
 

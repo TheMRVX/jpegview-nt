@@ -21,7 +21,7 @@ the details.
 | Everyday | JPEG, PNG/APNG, GIF, BMP, TIFF |
 | Newer | WebP, AVIF, HEIC/HEIF/HIF, JPEG XL, QOI |
 | Vector | SVG, SVGZ |
-| Other | TGA, PSD/PSB, ICO, WMF, EMF |
+| Other | TGA, PSD/PSB, DDS, ICO, WMF, EMF |
 | Camera RAW | DNG, CR2, CR3, NEF, ARW, ORF, RW2, RAF and [whatever LibRaw supports](https://www.libraw.org/supported-cameras) |
 | Through WIC | JXR, WDP, HDP |
 
