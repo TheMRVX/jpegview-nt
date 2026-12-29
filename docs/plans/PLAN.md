@@ -1,7 +1,7 @@
 # Plan: Upstream Stabilization & Integration Roadmap
 
 - **Specs:** [PRODUCT-SPEC.md](../specs/PRODUCT-SPEC.md), [TECHNICAL-SPEC.md](../specs/TECHNICAL-SPEC.md)
-- **Branch / Worktree:** `feat/complete-wave-1` (Wave 1 complete; ready to archive after merge)
+- **Branch / Worktree:** `feat/filelist-perf-and-loop-subfolders` (Wave 2 PR 1 ready; PR 2 `#6`–`#9` and PR 3 `#12`–`#13` next)
 
 ## Wave 1 — Quick Wins & Safe Upstream Ports
 
@@ -31,17 +31,17 @@
 
 ## Wave 2 — Performance, Bugs & Selective Upstream Ports
 
-- [ ] **T-05: Single-pass `FindFiles`, deduplicated extension set, and async `FileList`** (Issue `#5`)
+- [x] **T-05: Single-pass `FindFiles`, deduplicated extension set, async `FileList`, and `LoopSubFolders` fixes** (`feat/filelist-perf-and-loop-subfolders` — closes `#5`, `#10`)
   - **Priority:** Must
-  - **Files:** `src/JPEGView/FileList.cpp`, `src/JPEGView/FileList.h`, `src/JPEGView/JPEGProvider.cpp`
-  - **Scope:** Selectively extract single-pass scanning and async seeding from `sylikc/jpegview#408` + deduplicated `std::unordered_set` (`#181`); skip already-merged 64-core / `unordered_map` / `HEIFWrapper` changes.
-  - **Verify:** `Build Release|x64` and `CodeQL (c-cpp)` green; large-folder browsing smoke test on Windows.
+  - **Files:** `src/JPEGView/FileList.h`, `src/JPEGView/FileList.cpp`, `src/JPEGView/JPEGProvider.cpp`, `src/JPEGView/MainDlg.h`, `src/JPEGView/MainDlg.cpp`, `src/JPEGView/MessageDef.h`, `src/JPEGView/SettingsProvider.h`, `src/JPEGView/SettingsProvider.cpp`
+  - **Scope:** Single-pass `CLongFindFile` enumeration with deduplicated `std::unordered_set` extension lookup (`#181`), per-thread RNG, async worker seeding with `WM_FILELIST_SCAN_COMPLETED` (`#408`), natural-sort cycle-safe `NM_LoopSubDirectories` traversal (`#10`), empty-root auto-descent, `WrapAroundFolder()` across navigation modes, and INI key whitespace/filename fixes.
+  - **Verify:** `Build x64 (Release)`, `CodeQL`, `Gitleaks`, and `Docs CI` green; large-folder and subfolder-loop smoke test on Windows.
 
-- [ ] **T-06: Triage and fix P1 stability & fidelity bugs** (Issues `#6`–`#10`, `#12`, `#13`)
+- [ ] **T-06: Triage and fix remaining P1 stability & fidelity bugs** (Issues `#6`–`#9` in PR 2, `#12`–`#13` in PR 3)
   - **Priority:** Should
-  - **Files:** Respective modules per issue (`JPEGProvider`, `SaveImage`, `DesktopWallpaper`, `SettingsProvider`, `ICCProfileTransform`, `PNGWrapper`)
-  - **Scope:** One focused PR per bug cluster; re-test `#12` against `lcms2 2.19.1` / `libjxl 0.12.0` before editing.
-  - **Verify:** `Build Release|x64` and `CodeQL (c-cpp)` green; manual repro verification on Windows.
+  - **Files:** Respective modules per issue (`WorkThread`, `ImageLoadThread`, `JPEGProvider`, `SaveImage`, `DesktopWallpaper`, `SettingsProvider`, `ICCProfileTransform`, `JXLWrapper`, `PNGWrapper`, `TJPEGWrapper`, `MainDlg`)
+  - **Scope:** Two focused sequential PRs (`PR 2: #6–#9`, `PR 3: #12–#13`) while preserving ADR-0002 library pins (`libpng-apng 1.6.40`, `zlib 1.3`, 500M px cap).
+  - **Verify:** `Build x64 (Release)`, `CodeQL`, `Gitleaks`, and `Docs CI` green; manual repro verification on Windows.
 
 - [ ] **T-07: Selectively port Wave 2 features** (Issues `#16`–`#20`)
   - **Priority:** Could

@@ -1,6 +1,11 @@
 #pragma once
 
 #include "Helpers.h"
+#include <atomic>
+#include <string>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 class CDirectoryWatcher;
 
@@ -9,10 +14,13 @@ class CFileDesc
 {
 public:
 	CFileDesc(const CString & sName, const FILETIME* lastModTime, const FILETIME* creationTime, __int64 fileSize);
+	CFileDesc(const CString & sName, const FILETIME* lastModTime, const FILETIME* creationTime, __int64 fileSize, int nRandomOrderNumber);
 
 	// STL sort only needs this operator to order CFileDesc objects
 	bool operator < (const CFileDesc& other) const;
 	bool SortAscending(const CFileDesc& other) const;
+	// Thread-safe explicit comparator that does not read mutable static sorting state
+	bool LessThan(const CFileDesc& other, Helpers::ESorting eSorting, bool bAscending) const;
 
 	// Get and set the sorting method - the sorting method is global
 	static Helpers::ESorting GetSorting() { return sm_eSorting; }
@@ -27,7 +35,7 @@ public:
 	void SetModificationDate(const FILETIME& lastModDate);
 
 	// File title (without path)
-	LPCTSTR GetTitle() const { return m_sTitle; }
+	LPCTSTR GetTitle() const { return (LPCTSTR)m_sName + m_nTitleOffset; }
 
 	// Gets last modification time
 	const FILETIME& GetLastModTime() const { return m_lastModTime; }
@@ -43,7 +51,7 @@ private:
 	static bool sm_bSortAscending;
 
 	CString m_sName;
-	LPCTSTR m_sTitle;
+	int m_nTitleOffset;
 	FILETIME m_lastModTime;
 	FILETIME m_creationTime;
 	int m_nRandomOrderNumber;
@@ -58,9 +66,11 @@ public:
 	// sInitialFile is the initial file to show with path. It can either be an image file, a directory
 	// (must end with backslash in this case) or a text file containing file names to display.
 	// Supported text file encodings are ANSI, Unicode or UTF-8.
-	// nLevel is increased when recursively create lists for sub-folders
+	// nLevel is increased when recursively create lists for sub-folders.
+	// When hNotifyWnd is non-NULL and sInitialFile is an image file, the directory is scanned asynchronously.
 	CFileList(const CString & sInitialFile, CDirectoryWatcher & directoryWatcher, 
-		Helpers::ESorting eInitialSorting, bool isSortedAscending, bool bWrapAroundFolder, int nLevel = 0, bool forceSorting = false);
+		Helpers::ESorting eInitialSorting, bool isSortedAscending, bool bWrapAroundFolder,
+		int nLevel = 0, bool forceSorting = false, bool bUpdateDirectoryWatcher = true, HWND hNotifyWnd = NULL);
 	~CFileList();
 
 	// Gets a list of all supported file endings, separated by semicolon
@@ -119,10 +129,10 @@ public:
 	// Toggle between marked and current file
 	void ToggleBetweenMarkedAndCurrentFile();
 
-	// Sets a checkpoint on the current image
-	void SetCheckpoint() { m_iterCheckPoint = m_iter; }
+	// Sets a checkpoint on the current image (stored by filename so async list swaps cannot dangle)
+	void SetCheckpoint();
 	// Check if we are now on another image since the last checkpoint was set
-	bool ChangedSinceCheckpoint() { return m_iterCheckPoint != m_iter; }
+	bool ChangedSinceCheckpoint() const;
 
 	// Returns if the current file list is based on a slide show text file
 	bool IsSlideShowList() const { return m_bIsSlideShowList; }
@@ -140,12 +150,25 @@ public:
 	bool CanOpenCurrentFileForReading() const;
 
 	// Returns the raw file list of the current folder
-	std::list<CFileDesc> & GetFileList() { return m_fileList; }
+	std::list<CFileDesc> & GetFileList() { EnsureFileListReady(); return m_fileList; }
 
 	// delete the chain of CFileLists forward and backward and only leave the current node alive
 	void DeleteHistory(bool onlyForward = false);
 
+	// True when no background directory scan is pending and results have been applied
+	bool IsFileListReady() const;
+	// Waits for any background directory scan to finish and swaps the result into m_fileList
+	void EnsureFileListReady();
+	// Called on UI thread from WM_FILELIST_SCAN_COMPLETED; returns true if token matched and list updated
+	bool OnAsyncScanCompleted(UINT_PTR nScanToken);
+	// Synchronizes CDirectoryWatcher to this node's directory
+	void ActivateDirectoryWatcher();
+	// Detaches and deletes an empty predecessor chain (used after auto-descending from empty root)
+	void DetachEmptyPredecessors();
+
 private:
+	struct AsyncScanContext;
+
 	static Helpers::ENavigationMode sm_eMode;
 
 	bool m_bDeleteHistory;
@@ -160,7 +183,8 @@ private:
 	std::list<CFileDesc> m_fileList;
 	std::list<CFileDesc>::iterator m_iter; // current position in m_fileList
 	std::list<CFileDesc>::iterator m_iterStart; // start of iteration in m_fileList
-	std::list<CFileDesc>::iterator m_iterCheckPoint;
+	CString m_sCheckPointFile;
+	bool m_bCheckPointValid;
 
 	CString m_sMarkedFile;
 	CString m_sMarkedFileCurrent;
@@ -168,12 +192,26 @@ private:
 
 	CDirectoryWatcher & m_directoryWatcher;
 
+	// Async directory scan state (worker owns only m_pScanContext until join on UI thread)
+	HANDLE m_hScanThread;
+	HANDLE m_hScanDone;
+	AsyncScanContext* m_pScanContext;
+	UINT_PTR m_nScanToken;
+	CString m_sFileToRestoreAfterScan;
+	HWND m_hNotifyWnd;
+
+	void StartAsyncScan(LPCTSTR sFileToRestore);
+	void AbortAsyncScan();
+	void ApplyScanResult();
+	static unsigned __stdcall ScanThreadProc(void* pParam);
+
 	void MoveIterToLast();
 	void NextInFolder();
 	CFileList* GotoFirstShown();
+	LPCTSTR PeekNextPrevInternal(int nIndex, bool bForward, std::vector<std::pair<CFileList*, std::list<CFileDesc>::iterator>>& saved);
 	std::list<CFileDesc>::iterator FindFile(const CString& sName);
-	CFileList* FindFileRecursively (const CString& sDirectory, const CString& sFindAfter, 
-		bool bSearchThisFolder, int nLevel, int nRecursion);
+	CFileList* FindFileRecursively(const CString& sDirectory, const CString& sFindAfter,
+		bool bSearchThisFolder, int nLevel, int nRecursion, std::unordered_set<std::wstring>& visitedDirs);
 	CFileList* TryCreateFileList(const CString& directory, int nNewLevel);
 	CFileList* WrapToNextImage();
 	CFileList* WrapToPrevImage();

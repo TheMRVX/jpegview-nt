@@ -10,6 +10,20 @@ JPEGView Changelog
   (COPYING.txt), THIRD-PARTY-NOTICES.md and verbatim license texts for all
   bundled libraries in licenses/. Added fork copyright lines to LICENSE and
   corrected README license wording to GPL v2 or later.
+- Improved FileList scanning performance and LoopSubFolders navigation (#5, #10):
+  * Replaced multi-pass extension globbing with single-pass CLongFindFile
+    enumeration backed by a deduplicated lowercase unordered_set extension
+    registry, per-thread RNG, and thread-safe natural-sort checks (#181).
+  * Seeded CFileList with the opened file and scanned the rest asynchronously
+    via _beginthreadex + WM_FILELIST_SCAN_COMPLETED (#408), gating read-ahead
+    until scanning completes and storing checkpoints by filename.
+  * Fixed NM_LoopSubDirectories traversal with natural folder sorting,
+    deleted-sibling survival, symlink/depth cycle guards, empty-root
+    auto-descent, non-mutating PeekNextPrev/GotoFirstShown, empty-predecessor
+    skipping, and synchronized directory watching.
+  * Honored WrapAroundFolder across all navigation modes and fixed
+    SettingsProvider ReadIniString filename lookup, ReadIniFile key/value
+    whitespace trimming, and user-key cache invalidation on SaveSettings.
 - Promoted English to primary (#1) language across README, developer docs
   (CLAUDE.md), INI config templates, scripts, and source comments while
   preserving Japanese as secondary (#2) (README.ja.md, CLAUDE.ja.md,
