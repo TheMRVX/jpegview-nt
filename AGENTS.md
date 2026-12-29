@@ -30,7 +30,7 @@
 
 ## Code & Git Standards
 
-- **Language Priority (ADR-0001):** English is primary (#1) across docs, INI templates, scripts, and source comments; Japanese is preserved as secondary (#2) (`README.ja.md`, `CLAUDE.ja.md`, `src/JPEGView/Config/doc/JPEGView.ja.ini`, bilingual comments). Never delete UI translations in `src/JPEGView/Config/language/`.
+- **Language Policy (ADR-0004, supersedes ADR-0001):** Documentation, INI templates, and scripts are English-only; non-English documentation files have been removed. Never delete UI translations in `src/JPEGView/Config/language/`.
 - **Line Endings & Encodings:** Preserve CRLF on Win32 C++, INI, and `CHANGELOG.txt` files; keep `CHANGELOG.txt` additions pure ASCII; verify exact key/value parity when editing `JPEGView.ini` / `JPEGView.ini.tpl`.
 - **Security & Library Pins (ADR-0002):** Keep x64 `MAX_IMAGE_PIXELS` at 500M px, SVG `<image>` disabled, `dcraw` disabled on x64, `libpng-apng 1.6.40` / `zlib 1.3`, and check out `brotli v1.2.1` before rebuilding `libjxl` (do not commit the dirty `libjxl` submodule pointer).
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`).

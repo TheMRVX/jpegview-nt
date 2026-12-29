@@ -11,6 +11,5 @@ This repository uses [AGENTS.md](AGENTS.md) as the single source of truth for ag
 - **ADRs (MADR v4.0.0):** [docs/decisions/](docs/decisions/)
 - **Active Execution Plan:** [docs/plans/PLAN.md](docs/plans/PLAN.md)
 - **SDD Workflow & Guardrails:** `.agents/skills/sdd-workflow/SKILL.md` and `.agents/rules/critical-modules.md`
-- **Japanese Reference (Secondary #2):** [CLAUDE.ja.md](CLAUDE.ja.md)
 
 Follow [AGENTS.md](AGENTS.md) and the `sdd-workflow` skill before making changes.
