@@ -31,6 +31,7 @@ CJPEGProvider::~CJPEGProvider(void) {
 		delete m_pWorkThreads[i];
 	}
 	delete[] m_pWorkThreads;
+	CImageLoadThread::DeleteGlobalDecoderCaches();
 	std::list<CImageRequest*>::iterator iter;
 	for (iter = m_requestList.begin(); iter != m_requestList.end(); iter++) {
 		delete (*iter)->Image;
@@ -118,8 +119,10 @@ CJPEGImage* CJPEGProvider::RequestImage(CFileList* pFileList, EReadAheadDirectio
 			// Backward prefetch count (remaining slots, min 0 / 逆方向の先読み枚数)
 			int nBackwardRequests = max(0, nAvailableSlots - nForwardRequests);
 
-			// Disable bidirectional read-ahead for TOGGLE (A/B switching only / 2 画像切り替え専用)
-			if (eDirection == TOGGLE) {
+			// Disable bidirectional read-ahead for TOGGLE (A/B switching only) and animations
+			// (prevents reverse frame N-1 from racing with forward frame decoding).
+			if (eDirection == TOGGLE || (pRequest->Image != NULL && pRequest->Image->IsAnimation())) {
+				nForwardRequests = 1;
 				nBackwardRequests = 0;
 			}
 

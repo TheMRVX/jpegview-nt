@@ -51,6 +51,9 @@ public:
 	// Gets the request handle value used for the last request
 	static int GetCurHandleValue() { return m_curHandle; }
 
+	// Releases global static animated decoder caches (call only after all worker threads are joined).
+	static void DeleteGlobalDecoderCaches();
+
 private:
 
 	// Request for loading an image
@@ -100,18 +103,10 @@ private:
 
 	Gdiplus::Bitmap* m_pLastBitmap; // Last read GDI+ bitmap, cached to speed up GIF animations
 	CString m_sLastFileName; // Only for GDI+ files
-	CString m_sLastWebpFileName; // Only for animated WebP files
-	CString m_sLastPngFileName; // Only for animated PNG files
-	CString m_sLastJxlFileName; // Only for animated JPEG XL files
-	CString m_sLastAvifFileName; // Only for animated AVIF files
 
 	virtual void ProcessRequest(CRequestBase& request);
 	virtual void AfterFinishProcess(CRequestBase& request);
 	void DeleteCachedGDIBitmap();
-	void DeleteCachedWebpDecoder();
-	void DeleteCachedPngDecoder();
-	void DeleteCachedJxlDecoder();
-	void DeleteCachedAvifDecoder();
 
 	void ProcessReadJPEGRequest(CRequest * request);
 	void ProcessReadPNGRequest(CRequest * request);

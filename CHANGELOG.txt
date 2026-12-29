@@ -2,6 +2,25 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- Fixed ICC color management, APNG concurrency, and rendering flicker (#12, #13):
+  * Color management (#12): made ICCProfileTransform thread-safe with RAII
+    locking and automatic Windows monitor ICC lookup (GetICMProfileW,
+    refreshed on WM_DISPLAYCHANGE); routed JPEG (tj3GetICCProfile) and PNG
+    (png_get_iCCP) through lcms2 when UseEmbeddedColorProfiles=true and
+    ForceGDIPlus=false; decoded JXL as UINT16 with unpremultiplied alpha
+    and graceful sRGB fallback; supported RGB/Gray ICC validation with
+    64-bit row strides, Lab PSD transforms independent of INI flag, and
+    3-channel RAW ICC guards.
+  * APNG & animation caches (#13): kept libpng-apng 1.6.40 / zlib 1.3
+    pinned (ADR-0002), keyed PNG/JXL/WebP/AVIF caches by filename with
+    RAII locks, eliminated cross-format cache wipes and reverse read-ahead
+    during animation playback, isolated libpng setjmp frames from C++
+    destructors, zero-initialized APNG canvases, validated fcTL bounds,
+    fixed hidden-first-frame skipping, and enforced AVIF dimension/pixel caps.
+  * Flicker & open flash (#13): double-buffered CMainDlg::OnPaint via
+    offscreen memory DC, filled pre-first-paint/locked/dialog backgrounds
+    with ColorBackground(), deferred fullscreen SW_SHOW until positioned,
+    and flushed AdjustWindowToImage synchronously during zoom steps.
 - Fixed shutdown crashes, alpha/DPI preservation, wallpaper handling, and
   INI/window state bugs (#6, #7, #8, #9):
   * Threading/shutdown (#6): switched CWorkThread and CDirectoryWatcher to

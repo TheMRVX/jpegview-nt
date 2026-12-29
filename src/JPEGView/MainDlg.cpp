@@ -54,6 +54,7 @@
 #include "DirectoryWatcher.h"
 #include "DesktopWallpaper.h"
 #include "PrintImage.h"
+#include "ICCProfileTransform.h"
 
 //////////////////////////////////////////////////////////////////////////////////////////////
 // Constants
@@ -243,6 +244,7 @@ CMainDlg::CMainDlg(bool bForceFullScreen) {
 	m_bAutoFitWndToImage = sp.DefaultWndToImage();
 	m_bFullScreenMode = bForceFullScreen || (sp.ShowFullScreen() && !sp.AutoFullScreen());
 	m_bLockPaint = true;
+	m_bFirstPaintDone = false;
 	m_nCurrentTimeout = 0;
 	m_startMouse.x = m_startMouse.y = -1;
 	m_virtualImageSize = CSize(-1, -1);
@@ -319,7 +321,7 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 	UpdateWindowTitle();
 
 	// set the scaling of the screen (DPI) compared to 96 DPI (design value)
-	CPaintDC dc(this->m_hWnd);
+	CClientDC dc(this->m_hWnd);
 	HelpersGUI::ScreenScaling = ::GetDeviceCaps(dc, LOGPIXELSX)/96.0f;
 
 	::SetClassLongPtr(m_hWnd, GCLP_HCURSOR, NULL);
@@ -328,11 +330,13 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 
 	// determine the monitor rectangle and client rectangle
 	CSettingsProvider& sp = CSettingsProvider::This();
+	m_backBrush.CreateSolidBrush(sp.ColorBackground());
 	m_nMonitor = sp.DisplayMonitor();
 	m_monitorRect = CMultiMonitorSupport::GetMonitorRect(m_nMonitor);
 	// move to correct monitor - but no redraw as Windows does not like that this early
 	::SetWindowPos(m_hWnd, HWND_TOP, m_monitorRect.left, m_monitorRect.top, m_monitorRect.Width(), m_monitorRect.Height(),
 		SWP_NOZORDER | SWP_NOCOPYBITS | SWP_NOACTIVATE | SWP_NOREDRAW);
+	ICCProfileTransform::RefreshMonitorProfile(m_hWnd);
 	m_clientRect = m_bFullScreenMode ? m_monitorRect : CMultiMonitorSupport::GetDefaultClientRectInWindowMode(sp.AutoFullScreen());
 
 	// Create image processing panel at bottom of screen
@@ -424,11 +428,15 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 		if (sp.DefaultMaximized() || (sp.StickyWindowSize() && sp.StickyWindowMaximized())) {
 			this->ShowWindow(SW_MAXIMIZE);
 		}
+		m_bLockPaint = false;
+		m_isBeforeFileSelected = m_sStartupFile.IsEmpty();
 	} else {
 		PrefetchDIB(m_monitorRect);
-		SetWindowLong(GWL_STYLE, WS_VISIBLE);
-		SetWindowPos(HWND_TOP, &m_monitorRect, SWP_NOZORDER);
-		SetWindowPos(NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+		SetWindowLong(GWL_STYLE, 0);
+		SetWindowPos(HWND_TOP, &m_monitorRect, SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED | SWP_NOREDRAW);
+		m_bLockPaint = false;
+		m_isBeforeFileSelected = m_sStartupFile.IsEmpty();
+		this->ShowWindow(SW_SHOW);
 	}
 
 	if (CSettingsProvider::This().WindowAlwaysOnTopOnStartup()) {
@@ -436,14 +444,14 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 		ToggleAlwaysOnTop();
 	}
 
-	m_bLockPaint = false;
-	m_isBeforeFileSelected = m_sStartupFile.IsEmpty();
-
 	if (m_nAutoStartSlideShow > 0) {
 		StartMovieMode(1.0 / m_nAutoStartSlideShow);
 	}
 
 	this->Invalidate(FALSE);
+	if (!m_sStartupFile.IsEmpty()) {
+		this->UpdateWindow();
+	}
 
 	this->DragAcceptFiles();
 
@@ -455,6 +463,12 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 	static bool s_bFirst = true;
 
 	if (m_bLockPaint) {
+		CPaintDC dc(m_hWnd);
+		if (m_backBrush.m_hBrush != NULL) {
+			CRect rcClient;
+			this->GetClientRect(&rcClient);
+			dc.FillRect(&rcClient, m_backBrush);
+		}
 		return 0;
 	}
 
@@ -471,14 +485,34 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 		}
 	}
 
-	CPaintDC dc(m_hWnd);
+	CPaintDC paintDC(m_hWnd);
 	m_dRealizedZoom = 1.0;
 
 	this->GetClientRect(&m_clientRect);
+	CRect rcPaint(paintDC.m_ps.rcPaint);
+	if (rcPaint.IsRectEmpty()) {
+		rcPaint = m_clientRect;
+	}
+
+	// Render entire frame into an offscreen backbuffer to eliminate multi-pass tearing/flicker (#284).
+	CDC memDC;
+	CBitmap memBmp;
+	HBITMAP hOldBmp = NULL;
+	if (m_clientRect.Width() > 0 && m_clientRect.Height() > 0 &&
+		memDC.CreateCompatibleDC(paintDC) != NULL &&
+		memBmp.CreateCompatibleBitmap(paintDC, m_clientRect.Width(), m_clientRect.Height()) != NULL) {
+		hOldBmp = memDC.SelectBitmap(memBmp);
+	}
+	CDC& dc = (hOldBmp != NULL) ? (CDC&)memDC : (CDC&)paintDC;
+
 	CRect imageProcessingArea = m_pImageProcPanelCtl->PanelRect();
 	CRectF visRectZoomNavigator(0.0f, 0.0f, 1.0f, 1.0f);
-	CBrush backBrush;
-	backBrush.CreateSolidBrush(CSettingsProvider::This().ColorBackground());
+	CBrush localBackBrush;
+	HBRUSH hBackBrush = m_backBrush.m_hBrush;
+	if (hBackBrush == NULL) {
+		localBackBrush.CreateSolidBrush(CSettingsProvider::This().ColorBackground());
+		hBackBrush = localBackBrush;
+	}
 
 #ifdef DEBUG
 	CString a; a.Format(_T("client rect w/h pix: %d %d = %d\n"), m_clientRect.Width(), m_clientRect.Height(), m_clientRect.Width() * m_clientRect.Height());
@@ -488,13 +522,13 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 	std::list<CRect> excludedClippingRects;
 
 	// Panels are handled over memory DCs to eliminate flickering
-	CPaintMemDCMgr memDCMgr(dc);
+	CPaintMemDCMgr memDCMgr(dc, rcPaint);
 
 	if (m_pCurrentImage == NULL) {
 		m_pPanelMgr->OnPrePaint(dc);
 		m_pPanelMgr->PrepareMemDCMgr(memDCMgr, excludedClippingRects);
 		memDCMgr.ExcludeFromClippingRegion(dc, excludedClippingRects);
-		dc.FillRect(&m_clientRect, backBrush);
+		dc.FillRect(&m_clientRect, hBackBrush);
 	} else {
 		// do this as very first - may changes size of image
 		m_pCurrentImage->VerifyRotation(CRotationParams(m_pCurrentImage->GetRotationParams(), m_nRotation));
@@ -547,7 +581,7 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 		// Paint the DIB
 		if (pDIBData != NULL) {
 			BITMAPINFO bmInfo{ 0 };
-			CPoint ptDIBStart = HelpersGUI::DrawDIB32bppWithBlackBorders(dc, bmInfo, pDIBData, backBrush, m_clientRect, clippedSize, m_DIBOffsets);
+			CPoint ptDIBStart = HelpersGUI::DrawDIB32bppWithBlackBorders(dc, bmInfo, pDIBData, hBackBrush, m_clientRect, clippedSize, m_DIBOffsets);
 			// The DIB is also blitted into the memory DCs of the panels
 			memDCMgr.BlitImageToMemDC(pDIBData, &bmInfo, ptDIBStart, m_pNavPanelCtl->CurrentBlendingFactor());
 		}
@@ -570,7 +604,7 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 	// Display errors and warnings
 	DisplayErrors(m_pCurrentImage, m_clientRect, dc);
 
-	// Now blit the memory DCs of the panels to the screen
+	// Now blit the memory DCs of the panels to the backbuffer (or screen fallback)
 	memDCMgr.PaintMemDCToScreen();
 
 	// Show timing info if requested
@@ -596,6 +630,12 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 	// let crop controller and panels paint its stuff
 	m_pCropCtl->OnPaint(dc);
 	m_pPanelMgr->OnPostPaint(dc);
+
+	if (hOldBmp != NULL) {
+		paintDC.BitBlt(rcPaint.left, rcPaint.top, rcPaint.Width(), rcPaint.Height(), memDC, rcPaint.left, rcPaint.top, SRCCOPY);
+		memDC.SelectBitmap(hOldBmp);
+	}
+	m_bFirstPaintDone = true;
 
 	SetCursorForMoveSection();
 
@@ -1312,8 +1352,32 @@ LRESULT CMainDlg::OnCtlColorEdit(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/
 	return (LRESULT)::GetStockObject(BLACK_BRUSH);
 }
 
+LRESULT CMainDlg::OnCtlColorDlg(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled) {
+	if (m_backBrush.m_hBrush != NULL) {
+		bHandled = TRUE;
+		return (LRESULT)(HBRUSH)m_backBrush;
+	}
+	bHandled = FALSE;
+	return 0;
+}
+
+LRESULT CMainDlg::OnDisplayChange(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled) {
+	ICCProfileTransform::RefreshMonitorProfile(m_hWnd);
+	bHandled = FALSE;
+	return 0;
+}
+
 LRESULT CMainDlg::OnEraseBackground(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, BOOL& bHandled) {
-	// prevent erasing background
+	// Fill with configured background before first paint to prevent default #32770 grey flash (#386);
+	// skip erasing after first paint to avoid flicker.
+	if (!m_bFirstPaintDone && m_backBrush.m_hBrush != NULL) {
+		HDC hDC = (HDC)wParam;
+		CRect rcClient;
+		this->GetClientRect(&rcClient);
+		if (!rcClient.IsRectEmpty()) {
+			::FillRect(hDC, &rcClient, m_backBrush);
+		}
+	}
 	bHandled = TRUE;
 	return TRUE;
 }
@@ -2774,11 +2838,12 @@ bool CMainDlg::PerformZoom(double dValue, bool bExponent, bool bZoomToMouse, boo
 	m_bInZooming = true;
 	StartLowQTimer(ZOOM_TIMEOUT);
 	if (fabs(dOldZoom - m_dZoom) > 0.0001 || m_bZoomMode) {
-		this->Invalidate(FALSE);
-		InvalidateHelpDlg();
-		if (bAdjustWindowToImage) {
+		if (bAdjustWindowToImage && IsAdjustWindowToImage()) {
 			AdjustWindowToImage(false);
+		} else {
+			this->Invalidate(FALSE);
 		}
+		InvalidateHelpDlg();
 	}
 
 	return true;
@@ -3126,10 +3191,13 @@ void CMainDlg::AdjustWindowToImage(bool bAfterStartup) {
 			windowRect = CRect(defaultRect.TopLeft(), windowRect.Size());
 		}
 		m_bResizeForNewImage = true;
-		this->Invalidate(FALSE);
 		this->SetWindowPos(HWND_TOP, windowRect.left, windowRect.top, windowRect.Width(), windowRect.Height(), SWP_NOZORDER | SWP_NOCOPYBITS);
 		this->GetClientRect(&m_clientRect);
 		m_bResizeForNewImage = false;
+		if (!bAfterStartup && !m_bLockPaint) {
+			this->Invalidate(FALSE);
+			this->UpdateWindow();
+		}
 	}
 }
 
