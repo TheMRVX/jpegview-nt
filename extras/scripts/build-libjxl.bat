@@ -56,7 +56,7 @@ pushd "%XBUILD_DIR%"
 cmake.exe -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -A %XPLATFORM% "%XLIB_DIR%"
 IF ERRORLEVEL 1 exit /b 1
 REM CMake 4.x VS generator emits .slnx instead of .sln
-msbuild.exe /p:Platform=%XPLATFORM% /p:configuration="Release" LIBJXL.slnx /t:jxl_dec /t:jxl_threads
+msbuild.exe /p:Platform=%XPLATFORM% /p:configuration="Release" LIBJXL.slnx /t:jxl /t:jxl_threads
 IF ERRORLEVEL 1 exit /b 1
 
 popd
