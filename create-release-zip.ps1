@@ -9,7 +9,6 @@ $items = @(
     '*.ini',
     '*.ini.tpl',
     'KeyMap.txt.default',
-    'KeyMap.txt.default_ru',
     'NavPanel.png',
     'symbols.km'
 )

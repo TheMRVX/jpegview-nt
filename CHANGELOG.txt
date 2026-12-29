@@ -2,6 +2,10 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- Removed non-English standalone documentation (README.ja.md, CLAUDE.ja.md,
+  HowToInstall_ru.txt, doc/JPEGView.ja.ini, doc/readme_ru.html,
+  doc/readme_uk.html, doc/KeyMap-README_ru.html) and superseded ADR-0001
+  with ADR-0004. UI translations in Config/language/ remain intact.
 - License compliance: release ZIP now ships the full GPL v2 text
   (COPYING.txt), THIRD-PARTY-NOTICES.md and verbatim license texts for all
   bundled libraries in licenses/. Added fork copyright lines to LICENSE and

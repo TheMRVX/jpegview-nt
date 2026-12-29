@@ -1,7 +1,5 @@
 # JPEGView-nt
 
-[![English](https://img.shields.io/badge/lang-English-blue)](README.md)
-[![日本語](https://img.shields.io/badge/lang-日本語-red)](README.ja.md)
 [![Release](https://img.shields.io/github/v/release/TheMRVX/jpegview-nt)](https://github.com/TheMRVX/jpegview-nt/releases/latest)
 [![License](https://img.shields.io/github/license/TheMRVX/jpegview-nt)](LICENSE)
 [![Build](https://github.com/TheMRVX/jpegview-nt/actions/workflows/build-release-x64.yml/badge.svg)](https://github.com/TheMRVX/jpegview-nt/actions/workflows/build-release-x64.yml)
@@ -73,8 +71,7 @@ the bottom of the window.
 ## Settings
 
 Everything is in `JPEGView.ini`, and each option is commented in the file
-itself. A Japanese-commented copy is in `doc/JPEGView.ja.ini`. The ones you're
-most likely to touch:
+itself. The ones you're most likely to touch:
 
 | Key | Default | Notes |
 | --- | --- | --- |
