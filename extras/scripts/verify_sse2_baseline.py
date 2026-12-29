@@ -12,9 +12,10 @@ Checks:
    - Scans executable sections of every other .obj for common VEX/AVX opcodes
      (vzeroupper, vpxor xmm0, RIP-relative vmovdqu/vmovups stores).
    - Allows non-CRT sections ONLY when that section's COFF relocations directly
-     reference __isa_available (e.g. MSVC STL inline runtime-dispatched
-     std::wstring search helpers). Fails on any unguarded VEX opcode or any VEX
-     opcode in CRT dynamic initializers (.CRT* / ??__E*).
+     reference an MSVC runtime CPUID dispatch flag (__isa_available or
+     _Avx2WmemEnabled, e.g. inline CRT wmemchr/wmemcmp helpers). Fails on any
+     unguarded VEX opcode or any VEX opcode in CRT dynamic initializers
+     (.CRT* / ??__E*).
 """
 
 from __future__ import annotations
@@ -34,6 +35,11 @@ IMAGE_SCN_MEM_EXECUTE = 0x20000000
 IMAGE_SCN_LNK_NRELOC_OVFL = 0x01000000
 IMAGE_SYM_CLASS_EXTERNAL = 2
 IMAGE_SYM_CLASS_STATIC = 3
+
+RUNTIME_DISPATCH_GUARDS: tuple[str, ...] = (
+    "__isa_available",
+    "_Avx2WmemEnabled",
+)
 
 PATTERNS: tuple[tuple[str, bytes], ...] = (
     ("vzeroupper", b"\xC5\xF8\x77"),
@@ -277,17 +283,20 @@ def scan_coff_obj(
             data, reloc_ptr, num_relocs, characteristics, sym_by_index, obj_path
         )
         is_crt_init = sec_name.startswith(".CRT") or func_sym.startswith("??__E")
-        has_isa_guard = any("__isa_available" in sym for sym in reloc_syms)
+        matched_guards = [
+            guard for guard in RUNTIME_DISPATCH_GUARDS if any(guard in sym for sym in reloc_syms)
+        ]
 
         hit_summary = ", ".join(f"{k}={v}" for k, v in counts.items() if v > 0)
-        if not is_crt_init and has_isa_guard:
+        if not is_crt_init and matched_guards:
+            guard_list = ", ".join(matched_guards)
             allowed_notes.append(
                 f"INFO: allowed runtime-dispatched section in {obj_path.name}: "
-                f"{sec_name} ({func_sym}) [__isa_available guard, {hit_summary}]"
+                f"{sec_name} ({func_sym}) [{guard_list} guard, {hit_summary}]"
             )
         else:
             sample_relocs = ", ".join(reloc_syms[:8]) if reloc_syms else "<none>"
-            reason = "CRT initializer" if is_crt_init else "missing __isa_available guard"
+            reason = "CRT initializer" if is_crt_init else "missing runtime CPUID guard"
             violations.append(
                 f"{obj_path.name} {sec_name} ({func_sym}): {reason}; "
                 f"{hit_summary}; relocs=[{sample_relocs}]"
@@ -338,7 +347,7 @@ def check_obj_dir(obj_dir: Path) -> None:
         f"PASS: COFF object check OK ({len(obj_files)} objects scanned; "
         f"ApplyFilterAVX.obj vzeroupper={avx_totals['vzeroupper']}, "
         f"vpxor_xmm0={avx_totals['vpxor_xmm0']}; "
-        f"{len(all_allowed)} __isa_available-guarded section(s) allowed; "
+        f"{len(all_allowed)} runtime-guarded section(s) allowed; "
         "0 violations)."
     )
 
