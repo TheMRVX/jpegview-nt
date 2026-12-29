@@ -300,6 +300,12 @@ CSettingsProvider::CSettingsProvider(void) {
 			m_sWallpaperPath = buffer;
 		}
 	}
+	// GetTempPath() returns a trailing backslash; strip trailing separators so callers appending "\file" do not create "\\"
+	while (!m_sWallpaperPath.IsEmpty() &&
+		(m_sWallpaperPath[m_sWallpaperPath.GetLength() - 1] == _T('\\') ||
+		 m_sWallpaperPath[m_sWallpaperPath.GetLength() - 1] == _T('/'))) {
+		m_sWallpaperPath = m_sWallpaperPath.Left(m_sWallpaperPath.GetLength() - 1);
+	}
 
 	m_bSkipFileOpenDialogOnStartup = GetBool(_T("SkipFileOpenDialogOnStartup"), true);
 
