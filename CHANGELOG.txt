@@ -2,6 +2,16 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- Added headless /converttojpeg CLI conversion mode (#19):
+  * Converted HEIC/HEIF/HIF, WebP, and other non-JPEG formats straight to
+    JPEG without opening the viewer window or triggering single-instance
+    forwarding.
+  * Added ICCProfileTransform::ForceSRGBOutput(true) so headless outputs
+    target portable standard sRGB instead of the local monitor profile,
+    normalized EXIF orientation to upright, and respected JPEGSaveQuality.
+  * Protected existing files with bounded numbered suffixes (up to 10000),
+    fixed dot-in-directory path handling, skipped /ini arguments, bounded
+    batch memory, and added /quiet (/silent) for scripting.
 - Added self-contained DirectDraw Surface (DDS) format support (#17):
   * Added DDSWrapper and hardened public-domain (CC0) BC1-BC7 decoder
     (BcnDecode) adapted from Pillow with zero external DLL dependencies.

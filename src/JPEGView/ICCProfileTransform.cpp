@@ -41,6 +41,7 @@ static void* s_monitorProfile = NULL;
 static std::wstring s_monitorProfilePath;
 static bool s_bMonitorInitialized = false;
 static bool s_bHasCustomMonitorProfile = false;
+static bool s_bForceSRGBOutput = false;
 
 static const unsigned long long MAX_ICC_PROFILE_FILE_BYTES = 64ULL * 1024ULL * 1024ULL;
 
@@ -162,6 +163,12 @@ void ICCProfileTransform::RefreshMonitorProfile(HWND hWnd)
 	LoadMonitorProfileFromPathLocked(icmPath);
 }
 
+void ICCProfileTransform::ForceSRGBOutput(bool bForceSRGB)
+{
+	CScopedICCLock lock(s_iccLock);
+	s_bForceSRGBOutput = bForceSRGB;
+}
+
 void* ICCProfileTransform::CreateTransform(const void* profile, unsigned int size, PixelFormat format)
 {
 	if (!CSettingsProvider::This().UseEmbeddedColorProfiles())
@@ -172,7 +179,7 @@ void* ICCProfileTransform::CreateTransform(const void* profile, unsigned int siz
 	bool bNeedInitMonitor = false;
 	{
 		CScopedICCLock lock(s_iccLock);
-		bNeedInitMonitor = !s_bMonitorInitialized;
+		bNeedInitMonitor = !s_bForceSRGBOutput && !s_bMonitorInitialized;
 	}
 	if (bNeedInitMonitor) {
 		pendingMonitorPath = QueryMonitorProfilePath(NULL);
@@ -181,11 +188,12 @@ void* ICCProfileTransform::CreateTransform(const void* profile, unsigned int siz
 	CScopedICCLock lock(s_iccLock);
 	if (!EnsureSRGBProfileLocked())
 		return NULL; // lcms2.dll not found or out of memory
-	if (!s_bMonitorInitialized) {
+	if (!s_bForceSRGBOutput && !s_bMonitorInitialized) {
 		LoadMonitorProfileFromPathLocked(pendingMonitorPath);
 	}
 
-	cmsHPROFILE hOutProfile = (s_monitorProfile != NULL) ? (cmsHPROFILE)s_monitorProfile : (cmsHPROFILE)s_sRGBProfile;
+	const bool bUseCustomMonitor = !s_bForceSRGBOutput && s_bHasCustomMonitorProfile && (s_monitorProfile != NULL);
+	cmsHPROFILE hOutProfile = bUseCustomMonitor ? (cmsHPROFILE)s_monitorProfile : (cmsHPROFILE)s_sRGBProfile;
 	cmsHPROFILE hInProfile = NULL;
 	bool bCloseIn = false;
 
@@ -197,7 +205,7 @@ void* ICCProfileTransform::CreateTransform(const void* profile, unsigned int siz
 		}
 		if (hInProfile != NULL) {
 			bCloseIn = true;
-		} else if (s_bHasCustomMonitorProfile) {
+		} else if (bUseCustomMonitor) {
 			// Fall back to sRGB -> monitor when embedded ICC bytes are corrupt.
 			hInProfile = (cmsHPROFILE)s_sRGBProfile;
 		} else {
@@ -205,7 +213,7 @@ void* ICCProfileTransform::CreateTransform(const void* profile, unsigned int siz
 		}
 	} else {
 		// Untagged sRGB image: skip transform when output is already standard sRGB.
-		if (!s_bHasCustomMonitorProfile)
+		if (!bUseCustomMonitor)
 			return NULL;
 		hInProfile = (cmsHPROFILE)s_sRGBProfile;
 	}
@@ -395,7 +403,7 @@ void* ICCProfileTransform::CreateLabTransform(PixelFormat format)
 		bool bNeedInitMonitor = false;
 		{
 			CScopedICCLock lock(s_iccLock);
-			bNeedInitMonitor = !s_bMonitorInitialized;
+			bNeedInitMonitor = !s_bForceSRGBOutput && !s_bMonitorInitialized;
 		}
 		if (bNeedInitMonitor) {
 			pendingMonitorPath = QueryMonitorProfilePath(NULL);
@@ -414,7 +422,7 @@ void* ICCProfileTransform::CreateLabTransform(PixelFormat format)
 	}
 
 	cmsHPROFILE hOutProfile = (cmsHPROFILE)s_sRGBProfile;
-	if (bUseMonitor) {
+	if (bUseMonitor && !s_bForceSRGBOutput) {
 		if (!s_bMonitorInitialized) {
 			LoadMonitorProfileFromPathLocked(pendingMonitorPath);
 		}
@@ -459,6 +467,8 @@ void* ICCProfileTransform::CreateTransform(const void* /* profile */, unsigned i
 }
 
 void ICCProfileTransform::RefreshMonitorProfile(HWND /* hWnd */) { }
+
+void ICCProfileTransform::ForceSRGBOutput(bool /* bForceSRGB */) { }
 
 bool ICCProfileTransform::DoTransform(void* /* transform */, const void* /* inputBuffer */, void* /* outputBuffer */, unsigned int /* width */, unsigned int /* height */, unsigned int /* stride */) {
 	return false;

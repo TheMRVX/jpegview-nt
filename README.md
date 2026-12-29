@@ -68,6 +68,20 @@ you can step through the rest of the folder.
 Cropping, rotation and perspective correction live in the navigation panel at
 the bottom of the window.
 
+### Command-line conversion
+
+Convert HEIC/HEIF/HIF, WebP, or other non-JPEG images straight to JPEG without
+opening the viewer window:
+
+```bat
+JPEGView.exe /converttojpeg [/quiet] "photo 1.heic" "photo 2.webp"
+```
+
+Outputs are saved beside each source file with a numbered suffix if a target
+`.jpg` already exists, normalized to upright orientation and standard sRGB, and
+respect `JPEGSaveQuality` in `JPEGView.ini`. Use `/quiet` (or `/silent`) to
+suppress error dialogs in scripts; exit code is `0` when all files succeed.
+
 ## Settings
 
 Everything is in `JPEGView.ini`, and each option is commented in the file

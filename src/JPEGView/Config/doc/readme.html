@@ -1087,6 +1087,12 @@
                     Shows a slideshow of the files in the folder "c:\pictures" using random ordering and an interval of 2 seconds, forcing full screen mode for the slide show.
                 </li>
                 <li>
+                    <code>/converttojpeg [/quiet] [file(s)]</code><br />
+                    Converts one or more non-JPEG image files (including HEIC/HEIF/HIF, WebP, AVIF, JXL, PNG, TIFF, BMP, GIF, TGA, QOI, PSD, DDS, SVG, ICO, WMF, EMF, WIC, and Camera RAW formats) to JPEG files in the same folder without opening the JPEGView window.
+                    Existing files are never overwritten; a numbered suffix is added when needed. Output JPEGs are color-managed to portable standard sRGB, preserve EXIF metadata with orientation normalized to upright, and respect <code>JPEGSaveQuality</code> in <code>JPEGView.ini</code>. Pass <code>/quiet</code> (or <code>/silent</code>) to suppress error dialogs when scripting.<br />
+                    Example: <code>jpegview.exe /converttojpeg "photo 1.heic" "photo 2.webp"</code>
+                </li>
+                <li>
                     <code>/ini [ini file title]</code><br />
                     Uses the INI file as specified. The file extension can be omitted, ".ini" is added when it is missing.
                     The file name must neither contain an absolute nor a relative path, nor space characters.<br />
