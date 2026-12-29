@@ -2,59 +2,171 @@
 name: Release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing SemVer tag to build and release (e.g. v1.4.0 or v1.4.0-rc.1)"
+        required: true
+        type: string
+      dry_run:
+        description: "Build, verify, and upload workflow artifacts without publishing a GitHub Release or sync PR"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
-  build:
+  release:
+    name: Build & Publish Release (x64)
     # Temporary pin: windows-latest moved to VS2026, which lacks the v143 toolset.
-    # stdext::hash_map has been migrated to std::unordered_map, so the code builds with v145;
-    # switch to windows-latest (building with /p:PlatformToolset=v145) once verified,
-    # since the windows-2022 image will eventually be retired.
+    # Switch to windows-latest (with /p:PlatformToolset=v145) once verified.
     runs-on: windows-2022
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      branch_name: ${{ steps.version.outputs.branch_name }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout tag
+        uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
 
       - name: Initialize WTL submodule
         uses: ./.github/actions/wtl-submodule
 
-      - name: Extract version
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate and parse SemVer tag
         id: version
         shell: bash
-        run: echo "version=${GITHUB_EVENT_RELEASE_TAG_NAME#v}" >> "$GITHUB_OUTPUT"
         env:
-          GITHUB_EVENT_RELEASE_TAG_NAME: ${{ github.event.release.tag_name }}
+          TAG_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          python extras/scripts/release_version.py parse "$TAG_INPUT" --github-output "$GITHUB_OUTPUT"
+
+      - name: Inject tag version into source files
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          python extras/scripts/release_version.py apply "$TAG"
+          python extras/scripts/release_version.py apply "$TAG" --check
+          git diff -- src/JPEGView/resource.h src/JPEGView/JPEGView.rc
 
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v3
 
-      - name: Build
+      - name: Build JPEGView (Release|x64)
         shell: cmd
         env:
           MSBUILD_TARGET: "JPEGView:Rebuild;WICLoader:Rebuild"
         run: build.bat src\JPEGView.sln Release x64
 
-      - name: Create zip
+      - name: Verify build outputs and PE version metadata
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          MAJOR: ${{ steps.version.outputs.major }}
+          MINOR: ${{ steps.version.outputs.minor }}
+          PATCH: ${{ steps.version.outputs.patch }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $outDir = "src\JPEGView\bin\x64\Release"
+
+          $requiredFiles = @(
+            "JPEGView.exe",
+            "WICLoader.dll",
+            "JPEGView.ini",
+            "JPEGView.ini.tpl",
+            "KeyMap.txt.default",
+            "NavPanel.png",
+            "symbols.km",
+            "lcms2.dll",
+            "avif.dll",
+            "dav1d.dll",
+            "heif.dll",
+            "libde265.dll",
+            "jxl.dll",
+            "jxl_cms.dll",
+            "jxl_threads.dll",
+            "brotlicommon.dll",
+            "brotlidec.dll",
+            "brotlienc.dll",
+            "libraw.dll",
+            "msvcp140.dll",
+            "vcruntime140.dll",
+            "vcruntime140_1.dll"
+          )
+
+          foreach ($f in $requiredFiles) {
+            if (-not (Test-Path "$outDir\$f" -PathType Leaf)) {
+              Write-Error "Missing expected build output: $outDir\$f"
+              exit 1
+            }
+          }
+
+          foreach ($d in @("language", "doc")) {
+            if (-not (Test-Path "$outDir\$d" -PathType Container)) {
+              Write-Error "Missing expected output directory: $outDir\$d"
+              exit 1
+            }
+          }
+
+          $vi = (Get-Item "$outDir\JPEGView.exe").VersionInfo
+          $major = [int]$env:MAJOR
+          $minor = [int]$env:MINOR
+          $patch = [int]$env:PATCH
+
+          Write-Host "JPEGView.exe FileVersion: $($vi.FileVersion) ($($vi.FileMajorPart).$($vi.FileMinorPart).$($vi.FileBuildPart).$($vi.FilePrivatePart))"
+          Write-Host "JPEGView.exe ProductVersion: $($vi.ProductVersion) ($($vi.ProductMajorPart).$($vi.ProductMinorPart).$($vi.ProductBuildPart).$($vi.ProductPrivatePart))"
+
+          if ($vi.FileVersion.Trim() -ne $env:VERSION) {
+            Write-Error "FileVersion mismatch: expected '$($env:VERSION)', got '$($vi.FileVersion.Trim())'"
+            exit 1
+          }
+          if ($vi.ProductVersion.Trim() -ne $env:VERSION) {
+            Write-Error "ProductVersion mismatch: expected '$($env:VERSION)', got '$($vi.ProductVersion.Trim())'"
+            exit 1
+          }
+          if ($vi.FileMajorPart -ne $major -or $vi.FileMinorPart -ne $minor -or $vi.FileBuildPart -ne $patch -or $vi.FilePrivatePart -ne 0) {
+            Write-Error "Numeric FileVersion mismatch: expected $major.$minor.$patch.0"
+            exit 1
+          }
+          if ($vi.ProductMajorPart -ne $major -or $vi.ProductMinorPart -ne $minor -or $vi.ProductBuildPart -ne $patch -or $vi.ProductPrivatePart -ne 0) {
+            Write-Error "Numeric ProductVersion mismatch: expected $major.$minor.$patch.0"
+            exit 1
+          }
+
+      - name: Package release ZIP and verify staged payload
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          $ErrorActionPreference = "Stop"
           $version = $env:VERSION
           $tempDir = "out\JPEGView-nt-${version}_x64"
+          if (Test-Path $tempDir) { Remove-Item $tempDir -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
 
           $srcDir = "src\JPEGView\bin\x64\Release"
-          if (-not (Test-Path "$srcDir\JPEGView.exe")) {
-            Write-Error "Build artifact not found: $srcDir\JPEGView.exe"
-            exit 1
-          }
           $items = @("*.exe", "*.dll", "*.ini", "*.ini.tpl", "KeyMap.txt.default", "NavPanel.png", "symbols.km")
-          foreach ($i in $items) { Copy-Item "$srcDir\$i" $tempDir -ErrorAction SilentlyContinue }
+          foreach ($i in $items) {
+            Copy-Item "$srcDir\$i" $tempDir -ErrorAction Stop
+          }
           Copy-Item "$srcDir\language" $tempDir -Recurse
           Copy-Item "$srcDir\doc" $tempDir -Recurse
           Copy-Item "LICENSE" $tempDir
@@ -62,17 +174,140 @@ jobs:
           Copy-Item "THIRD-PARTY-NOTICES.md" $tempDir
           Copy-Item "licenses" $tempDir -Recurse
 
-          Compress-Archive -Path "$tempDir\*" `
-            -DestinationPath "out\JPEGView-nt-${version}_x64.zip" `
-            -CompressionLevel Optimal -Force
+          foreach ($check in @("JPEGView.exe", "WICLoader.dll", "jxl.dll", "jxl_cms.dll", "brotlienc.dll", "LICENSE", "COPYING.txt", "THIRD-PARTY-NOTICES.md")) {
+            if (-not (Test-Path "$tempDir\$check" -PathType Leaf)) {
+              Write-Error "Missing expected file in staged release payload: $tempDir\$check"
+              exit 1
+            }
+          }
 
-      - name: Upload to release
+          $zipPath = "out\JPEGView-nt-${version}_x64.zip"
+          Compress-Archive -Path "$tempDir\*" -DestinationPath $zipPath -CompressionLevel Optimal -Force
+          $zipSizeMb = [Math]::Round((Get-Item $zipPath).Length / 1MB, 2)
+          Write-Host "Packaged $zipPath ($zipSizeMb MB)"
+
+      - name: Generate SHA-256 checksum and hybrid release notes
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
-        shell: bash
         run: |
-          gh release upload "$TAG" \
-            "out/JPEGView-nt-${VERSION}_x64.zip" \
-            --clobber
+          mkdir -p out
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f "tag_name=$TAG" --jq '.body' > out/github-notes.md; then
+            echo "Warning: failed to fetch auto-generated GitHub release notes; continuing with CHANGELOG + checksums."
+            : > out/github-notes.md
+          fi
+          python extras/scripts/release_version.py notes "$TAG" \
+            --zip "out/JPEGView-nt-${VERSION}_x64.zip" \
+            --sha256 "out/JPEGView-nt-${VERSION}_x64.zip.sha256" \
+            --changelog CHANGELOG.txt \
+            --github-notes out/github-notes.md \
+            --output out/release-notes.md
+          cat "out/JPEGView-nt-${VERSION}_x64.zip.sha256"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: JPEGView-nt-Release-${{ steps.version.outputs.version }}-x64
+          retention-days: 7
+          path: |
+            out/JPEGView-nt-${{ steps.version.outputs.version }}_x64.zip
+            out/JPEGView-nt-${{ steps.version.outputs.version }}_x64.zip.sha256
+            out/release-notes.md
+
+      - name: Publish GitHub Release
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          IS_PRERELEASE: ${{ steps.version.outputs.is_prerelease }}
+        run: |
+          zip_path="out/JPEGView-nt-${VERSION}_x64.zip"
+          sha_path="out/JPEGView-nt-${VERSION}_x64.zip.sha256"
+          notes_path="out/release-notes.md"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              flags=(--prerelease)
+            else
+              flags=(--prerelease=false --latest)
+            fi
+            gh release edit "$TAG" --title "$TAG" --notes-file "$notes_path" "${flags[@]}"
+            gh release upload "$TAG" "$zip_path" "$sha_path" --clobber
+          else
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              flags=(--prerelease)
+            else
+              flags=(--latest)
+            fi
+            gh release create "$TAG" "$zip_path" "$sha_path" --title "$TAG" --notes-file "$notes_path" "${flags[@]}"
+          fi
+
+  sync-version-pr:
+    name: Sync Version Metadata to master
+    runs-on: ubuntu-latest
+    needs: release
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout master
+        uses: actions/checkout@v5
+        with:
+          ref: master
+
+      - name: Apply released version to source metadata
+        id: sync
+        shell: bash
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          python3 extras/scripts/release_version.py apply "$TAG"
+          python3 extras/scripts/release_version.py apply "$TAG" --check
+          if git diff --quiet -- src/JPEGView/resource.h src/JPEGView/JPEGView.rc; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "master version metadata already matches $TAG."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff -- src/JPEGView/resource.h src/JPEGView/JPEGView.rc
+          fi
+
+      - name: Open or update version sync PR
+        if: steps.sync.outputs.changed == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+          VERSION: ${{ needs.release.outputs.version }}
+          BRANCH: ${{ needs.release.outputs.branch_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add src/JPEGView/resource.h src/JPEGView/JPEGView.rc
+          git commit -m "chore(release): sync version metadata to $TAG"
+          git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" >/dev/null 2>&1 || true
+          git push --force-with-lease origin "HEAD:refs/heads/$BRANCH"
+
+          existing=$(gh pr list --base master --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            echo "Updated existing version sync PR #$existing for $TAG."
+          else
+            cat > pr-body.md <<EOF
+          Automated version synchronization opened by the Release workflow after publishing \`$TAG\`.
+
+          Updates:
+          - \`src/JPEGView/resource.h\` (\`JPEGVIEW_VERSION\` -> \`$VERSION\`)
+          - \`src/JPEGView/JPEGView.rc\` (\`FILEVERSION\`, \`PRODUCTVERSION\`, \`FileVersion\`, \`ProductVersion\`)
+          EOF
+            gh pr create \
+              --base master \
+              --head "$BRANCH" \
+              --title "chore(release): sync version metadata to $TAG" \
+              --body-file pr-body.md
+            rm -f pr-body.md
+          fi

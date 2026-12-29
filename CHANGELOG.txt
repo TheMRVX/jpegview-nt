@@ -2,6 +2,19 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- Automated SemVer tag-triggered releases and version sync CI:
+  * Added extras/scripts/release_version.py (stdlib-only) to validate strict
+    SemVer tags (vMAJOR.MINOR.PATCH[-prerelease], 0..65535 Win32 WORD range),
+    inject versions into resource.h and JPEGView.rc while preserving CRLF,
+    generate SHA-256 checksums, and compose hybrid CHANGELOG + GitHub notes.
+  * Replaced .github/workflows/release.yml trigger with push tags (v*) plus
+    workflow_dispatch (with dry_run), verifying all 15 bundled x64 runtime
+    DLLs and compiled JPEGView.exe PE VersionInfo before publishing ZIP and
+    .sha256 assets (marking hyphenated tags as pre-release).
+  * Added post-release sync-version-pr job to open or update a PR syncing
+    resource.h and JPEGView.rc back to protected master.
+  * Updated release.ps1, create-release-zip.ps1, Taskfile.yml, and
+    docs/specs/TECHNICAL-SPEC.md to English-only SemVer workflows (ADR-0004).
 - Added JPEG XL (JXL) write and lossless JPEG-to-JXL transcode support (#18):
   * Replaced decoder-only x64 jxl_dec.dll/lib with full libjxl 0.12.0 +
     brotli 1.2.1 encoder/decoder binaries (jxl.dll, jxl_cms.dll,
