@@ -16,6 +16,10 @@ Checks:
      _Avx2WmemEnabled, e.g. inline CRT wmemchr/wmemcmp helpers). Fails on any
      unguarded VEX opcode or any VEX opcode in CRT dynamic initializers
      (.CRT* / ??__E*).
+3. Bundled x64 codec DLL PE import check:
+   - Verifies avif.dll imports dav1d.dll.
+   - Verifies heif.dll imports libde265.dll.
+   - Verifies jxl.dll imports jxl_cms.dll, brotlidec.dll, and brotlienc.dll.
 """
 
 from __future__ import annotations
@@ -35,6 +39,16 @@ IMAGE_SCN_MEM_EXECUTE = 0x20000000
 IMAGE_SCN_LNK_NRELOC_OVFL = 0x01000000
 IMAGE_SYM_CLASS_EXTERNAL = 2
 IMAGE_SYM_CLASS_STATIC = 3
+PE32PLUS_MAGIC = 0x20B
+
+REQUIRED_CODEC_IMPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("src/JPEGView/libavif/bin64/avif.dll", ("dav1d.dll",)),
+    ("src/JPEGView/libheif/bin64/heif.dll", ("libde265.dll",)),
+    (
+        "src/JPEGView/libjxl/bin64/jxl.dll",
+        ("jxl_cms.dll", "brotlidec.dll", "brotlienc.dll"),
+    ),
+)
 
 RUNTIME_DISPATCH_GUARDS: tuple[str, ...] = (
     "__isa_available",
@@ -352,9 +366,103 @@ def check_obj_dir(obj_dir: Path) -> None:
     )
 
 
+def _parse_pe_imports(dll_path: Path) -> set[str]:
+    """Return lowercase imported DLL names from a PE32+ (AMD64) binary."""
+    data = dll_path.read_bytes()
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        raise ValueError(f"{dll_path}: invalid PE DOS header.")
+
+    pe_off = struct.unpack_from("<I", data, 0x3C)[0]
+    if pe_off + 24 > len(data) or data[pe_off : pe_off + 4] != b"PE\x00\x00":
+        raise ValueError(f"{dll_path}: invalid PE signature.")
+
+    num_sections = struct.unpack_from("<H", data, pe_off + 6)[0]
+    opt_hdr_size = struct.unpack_from("<H", data, pe_off + 20)[0]
+    opt_off = pe_off + 24
+    if opt_off + 120 > len(data):
+        raise ValueError(f"{dll_path}: truncated PE optional header.")
+
+    magic = struct.unpack_from("<H", data, opt_off)[0]
+    if magic != PE32PLUS_MAGIC:
+        raise ValueError(
+            f"{dll_path}: expected PE32+ magic 0x{PE32PLUS_MAGIC:X}, got 0x{magic:X}."
+        )
+
+    import_rva, _import_size = struct.unpack_from("<II", data, opt_off + 112 + 8)
+    if import_rva == 0:
+        return set()
+
+    sec_off = opt_off + opt_hdr_size
+    if sec_off + num_sections * SECTION_HEADER_SIZE > len(data):
+        raise ValueError(f"{dll_path}: truncated PE section table.")
+
+    sections: list[tuple[int, int, int, int]] = []
+    for idx in range(num_sections):
+        (
+            _name,
+            vsize,
+            vaddr,
+            raw_size,
+            raw_ptr,
+            _reloc_ptr,
+            _line_ptr,
+            _num_relocs,
+            _num_lines,
+            _chars,
+        ) = struct.unpack_from("<8sIIIIIIHHI", data, sec_off + idx * SECTION_HEADER_SIZE)
+        sections.append((vaddr, vsize, raw_size, raw_ptr))
+
+    def rva_to_offset(rva: int) -> int:
+        for vaddr, vsize, raw_size, raw_ptr in sections:
+            span = max(vsize, raw_size)
+            if vaddr <= rva < vaddr + span:
+                off = raw_ptr + (rva - vaddr)
+                if 0 <= off < len(data):
+                    return off
+        raise ValueError(f"{dll_path}: unmapped RVA 0x{rva:X}.")
+
+    desc_off = rva_to_offset(import_rva)
+    imports: set[str] = set()
+    max_descriptors = (len(data) - desc_off) // 20
+    for i in range(max_descriptors):
+        entry_off = desc_off + i * 20
+        _orig, _ts, _fwd, name_rva, _first = struct.unpack_from("<IIIII", data, entry_off)
+        if name_rva == 0:
+            break
+        name_off = rva_to_offset(name_rva)
+        name = _read_cstr(data, name_off).lower()
+        if name:
+            imports.add(name)
+    return imports
+
+
+def check_codec_dll_imports(repo_root: Path) -> None:
+    """Verify bundled x64 codec DLLs link their required backend DLLs."""
+    errors: list[str] = []
+    for rel_path, required_dlls in REQUIRED_CODEC_IMPORTS:
+        dll_path = repo_root / rel_path
+        if not dll_path.is_file():
+            errors.append(f"{rel_path}: missing file")
+            continue
+        actual_imports = _parse_pe_imports(dll_path)
+        missing = [req for req in required_dlls if req.lower() not in actual_imports]
+        if missing:
+            errors.append(
+                f"{rel_path}: missing required PE import(s) {missing} "
+                f"(found: {sorted(actual_imports)})"
+            )
+    if errors:
+        raise ValueError("Codec DLL PE import verification failed:\n  " + "\n  ".join(errors))
+
+    print(
+        "PASS: Codec DLL PE import check OK "
+        "(avif->dav1d, heif->libde265, jxl->jxl_cms+brotli)."
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Verify x64 SSE2 baseline and isolated per-file AVX2 codegen."
+        description="Verify x64 SSE2 baseline, isolated AVX2 codegen, and codec DLL imports."
     )
     parser.add_argument(
         "--repo-root",
@@ -367,8 +475,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    repo_root = Path(args.repo_root)
     try:
-        check_vcxproj_policies(Path(args.repo_root))
+        check_vcxproj_policies(repo_root)
+        check_codec_dll_imports(repo_root)
         if args.obj_dir:
             check_obj_dir(Path(args.obj_dir))
         return 0
