@@ -184,7 +184,7 @@ jobs:
 
           avif.avifCodecName.argtypes = [ctypes.c_int, ctypes.c_uint32]
           avif.avifCodecName.restype = ctypes.c_char_p
-          codec_dav1d = avif.avifCodecName(3, 1)  # AVIF_CODEC_CHOICE_DAV1D, AVIF_CODEC_FLAG_CAN_DECODE
+          codec_dav1d = avif.avifCodecName(2, 1)  # AVIF_CODEC_CHOICE_DAV1D = 2, AVIF_CODEC_FLAG_CAN_DECODE = 1
           codec_auto = avif.avifCodecName(0, 1)   # AVIF_CODEC_CHOICE_AUTO, AVIF_CODEC_FLAG_CAN_DECODE
           print('avifCodecName(DAV1D, CAN_DECODE):', codec_dav1d)
           print('avifCodecName(AUTO, CAN_DECODE):', codec_auto)
