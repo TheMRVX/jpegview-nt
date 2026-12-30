@@ -123,8 +123,8 @@ Always build the solution, not the `.vcxproj` on its own. See
 
 ## License
 
-GPL v2 or later — see [LICENSE](LICENSE) and the full text in
-[COPYING.txt](COPYING.txt).
+GPL v2 or later — see [NOTICE](NOTICE) for copyright attribution and
+[LICENSE](LICENSE) (also in [COPYING.txt](COPYING.txt)) for the full text.
 
 Bundled libraries keep their own licenses; they're listed in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) with full texts in
