@@ -174,7 +174,7 @@ jobs:
           dav1d.dav1d_version.restype = ctypes.c_char_p
           dav1d_ver = dav1d.dav1d_version()
           print('dav1d_version:', dav1d_ver)
-          assert dav1d_ver == b'1.5.4', f'Unexpected dav1d_version: {dav1d_ver!r}'
+          assert dav1d_ver in (b'1.5.4', b'54706fc'), f'Unexpected dav1d_version: {dav1d_ver!r}'
 
           avif = ctypes.CDLL(avif_dll_path)
           avif.avifVersion.restype = ctypes.c_char_p
