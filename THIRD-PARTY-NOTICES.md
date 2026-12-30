@@ -1,8 +1,9 @@
 # Third-Party Notices
 
 JPEGView-nt itself is licensed under the GNU General Public License, version 2
-or (at your option) any later version — see [LICENSE](LICENSE) and the full
-text in [COPYING.txt](COPYING.txt).
+or (at your option) any later version — see [NOTICE](NOTICE) for copyright
+attribution and [LICENSE](LICENSE) ([COPYING.txt](COPYING.txt)) for the full
+text.
 
 The release build also contains the third-party components listed below. Each
 one keeps its own license; the full, unmodified license text of every component

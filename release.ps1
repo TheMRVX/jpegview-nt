@@ -8,7 +8,7 @@
     creates an annotated git tag v<Version>, and pushes the tag so GitHub
     Actions (.github/workflows/release.yml) builds, verifies, packages, and
     publishes the release automatically (plus opens a version sync PR against
-    protected master).
+    protected main).
 
 .PARAMETER Version
     Strict SemVer version string with optional leading 'v'
@@ -19,7 +19,7 @@
 
 .PARAMETER UpdateFiles
     Run extras/scripts/release_version.py apply locally to update resource.h
-    and JPEGView.rc without pushing directly to master.
+    and JPEGView.rc without pushing directly to main.
 
 .PARAMETER DryRun
     Validate inputs and preview planned changes without writing files,
@@ -142,7 +142,7 @@ if ($UpdateFiles) {
             Write-Error "Failed to apply version metadata for '$tag'."
             exit 1
         }
-        Write-Host "  Local version files updated. Open a PR to merge them to master, or omit -UpdateFiles to let Release CI open the sync PR automatically." -ForegroundColor Yellow
+        Write-Host "  Local version files updated. Open a PR to merge them to main, or omit -UpdateFiles to let Release CI open the sync PR automatically." -ForegroundColor Yellow
         exit 0
     }
 }

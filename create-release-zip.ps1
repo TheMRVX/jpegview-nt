@@ -102,7 +102,7 @@ Copy-Item "$srcDir/language" $tempDir -Recurse
 Copy-Item "$srcDir/doc" $tempDir -Recurse
 
 # License texts (GPL, third-party notices) live in the repo root, not the build output.
-foreach ($item in @("LICENSE", "COPYING.txt", "THIRD-PARTY-NOTICES.md")) {
+foreach ($item in @("LICENSE", "NOTICE", "COPYING.txt", "THIRD-PARTY-NOTICES.md")) {
     Copy-Item $item $tempDir
 }
 Copy-Item "licenses" $tempDir -Recurse
