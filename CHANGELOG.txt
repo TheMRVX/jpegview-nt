@@ -2,6 +2,16 @@ JPEGView Changelog
 ******************
 
 [Unreleased] - TheMRVX/jpegview-nt
+- Fixed AVIF decoding failure caused by unlinked dav1d in bundled avif.dll:
+  * Rebuilt x64 libavif 1.4.2 + dav1d 1.5.4 (commit 54706fc) via
+    .github/workflows/build-libavif-x64.yml with -DAVIF_CODEC_DAV1D=SYSTEM
+    (upstream libavif 1.4.2 builds had passed legacy -DAVIF_CODEC_DAV1D=ON,
+    producing an avif.dll with zero AV1 decoders compiled in).
+  * Updated extras/scripts/build-libheif_libavif.bat to pass
+    -DAVIF_CODEC_DAV1D=SYSTEM.
+  * Added permanent PE32+ codec DLL import verification to
+    extras/scripts/verify_sse2_baseline.py (avif->dav1d, heif->libde265,
+    jxl->jxl_cms+brotli) enforced by build-release-x64.yml and release.yml.
 - Fixed startup illegal-instruction crash (0xC000001D) on non-AVX2 x64 CPUs:
   * Removed global /arch:AVX2 from Release|x64 in JPEGView.vcxproj and
     WICLoader.vcxproj so JPEGView.exe and WICLoader.dll use a universal x64

@@ -62,7 +62,7 @@ Fallback order on decode failure:
 | `brotli` (in `libjxl`) | 1.0.9 | **1.2.1** | Fixes CVE-2026-111497 (must check out manually before rebuilding `libjxl`); includes `brotlienc.dll` |
 | `libheif` | 1.19.8 | **1.23.7** | Multiple CVE/advisory fixes, faster `unci` loading |
 | `libde265` | 1.0.16 | **1.1.3** | 8 CVE fixes, ~8% faster x86 decode, SPS/heap fixes |
-| `libavif` | 1.3.0 | **1.4.2** | Robustness fixes, 16-bit AVIF support |
+| `libavif` | 1.3.0 | **1.4.2** | Robustness fixes, 16-bit AVIF support; x64 rebuilt with `-DAVIF_CODEC_DAV1D=SYSTEM` (`build-libavif-x64.yml`) and PE-import verified against `dav1d.dll` |
 | `dav1d` | 1.5.1 | **1.5.4** | Multithreaded scheduling improvements |
 | `LibRaw` | 0.21.1 | **0.22.3** | DNG 1.7, 6 TALOS fixes, CVE-2026-88387 hardening |
 | `lcms2` | 2.15 | **2.19.1** | Security fixes, CMake build support |
