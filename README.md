@@ -112,10 +112,14 @@ Build with Visual Studio 2022 (or 2026) on Windows:
 build.bat src\JPEGView.sln Release x64
 ```
 
-Always build the solution, not the `.vcxproj` on its own. Contributor rules
-live in [AGENTS.md](AGENTS.md); design notes and decisions are under
-[docs/](docs/) (start with the [technical spec](docs/specs/TECHNICAL-SPEC.md)
-and the [ADRs](docs/decisions/)).
+Always build the solution, not the `.vcxproj` on its own. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for development setup and PR guidelines,
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community standards,
+[SECURITY.md](SECURITY.md) for reporting vulnerabilities, and
+[SUPPORT.md](SUPPORT.md) for help. Repository governance rules live in
+[AGENTS.md](AGENTS.md); design notes and decisions are under [docs/](docs/)
+(start with the [technical spec](docs/specs/TECHNICAL-SPEC.md) and the
+[ADRs](docs/decisions/)).
 
 ## License
 

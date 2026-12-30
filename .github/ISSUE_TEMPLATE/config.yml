@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Usage questions and support
+    url: https://github.com/TheMRVX/jpegview-nt/discussions
+    about: Ask general questions in GitHub Discussions; check SUPPORT.md and README.md first.
+  - name: Security vulnerability reporting
+    url: https://github.com/TheMRVX/jpegview-nt/blob/main/SECURITY.md
+    about: Never post security vulnerabilities or exploit PoCs in public issues.
