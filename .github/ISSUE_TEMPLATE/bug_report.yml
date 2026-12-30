@@ -1,0 +1,65 @@
+name: Bug report
+description: Report a reproducible crash, rendering defect, or functional problem (not a security vulnerability).
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not disclose security vulnerabilities, crash exploits, or private data here. Read [SECURITY.md](https://github.com/TheMRVX/jpegview-nt/blob/main/SECURITY.md) for private reporting guidance."
+  - type: input
+    id: version
+    attributes:
+      label: JPEGView-nt version / commit
+      placeholder: "v1.4.0-rc.3 or commit SHA"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version / build
+      placeholder: "Windows 11 24H2 x64"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Image decoding / format support
+        - Rendering / color management (ICC)
+        - UI / theme / windowing
+        - Command-line (/converttojpeg)
+        - Settings / INI / KeyMap
+        - Build / packaging
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: Image format and dimensions (if applicable)
+      placeholder: "e.g., 16-bit AVIF, 4000x3000, animated WebP, SVG"
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Provide minimal, exact steps. If attaching a sample image, strip personal EXIF/GPS metadata.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Configuration and additional context
+      description: Mention relevant JPEGView.ini overrides, CPU (SSE2/AVX2), multi-monitor/HDR setup, or error messages. Redact personal paths or private data.

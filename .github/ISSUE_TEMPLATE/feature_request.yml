@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose a new capability, format enhancement, or usability improvement.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: "Note: JPEGView-nt targets 64-bit Windows 10/11 (`x64`) portable builds. Please review [README.md](https://github.com/TheMRVX/jpegview-nt/blob/main/README.md) and [docs/decisions/](https://github.com/TheMRVX/jpegview-nt/tree/main/docs/decisions) for existing scope and architectural constraints."
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / use case
+      description: What are you trying to accomplish, and why is current behavior insufficient?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the expected user-visible behavior and any relevant INI or shortcut interactions.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and trade-offs
+      description: Any workarounds or alternative designs you considered.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How could maintainers objectively verify this feature is complete?

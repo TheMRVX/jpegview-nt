@@ -1,0 +1,27 @@
+name: Translation / Localization
+description: Report a missing, broken, or inaccurate UI translation in src/JPEGView/Config/language/.
+title: "docs(l10n): "
+labels: ["l10n"]
+body:
+  - type: markdown
+    attributes:
+      value: "Per [ADR-0004](https://github.com/TheMRVX/jpegview-nt/blob/main/docs/decisions/0004-english-only-documentation.md), repository documentation is English-only, while runtime UI translations live in `src/JPEGView/Config/language/strings_*.txt`."
+  - type: input
+    id: language
+    attributes:
+      label: Language / locale file
+      placeholder: "e.g., strings_de.txt (German) or new language code"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Missing or incorrect strings
+      description: List the English keys and current vs. suggested translations (keep format placeholders like `%s` or `%d` intact).
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Where in the UI does the string appear? Screenshots are welcome.
