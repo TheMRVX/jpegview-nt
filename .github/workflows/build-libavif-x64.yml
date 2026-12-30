@@ -1,0 +1,220 @@
+name: Build libavif x64 (with dav1d)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-libavif:
+    name: Build libavif 1.4.2 + dav1d 1.5.4 (x64)
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Initialize pinned dav1d 1.5.4 and libavif 1.4.2
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git submodule update --init --depth 1 extras/third_party/libheif/dav1d extras/third_party/libavif
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $dav1dHead = (git -C extras/third_party/libheif/dav1d rev-parse HEAD).Trim()
+          $expectedDav1d = "54706fc6bc0cdecab7e9593974a4039cc038fca7"
+          if ($dav1dHead -ne $expectedDav1d) {
+            throw "Expected dav1d commit $expectedDav1d, got $dav1dHead"
+          }
+
+          $avifHead = (git -C extras/third_party/libavif rev-parse HEAD).Trim()
+          $expectedAvif = "c5240fc79fe5c2407e10afd35f5505ef6333ea49"
+          if ($avifHead -ne $expectedAvif) {
+            throw "Expected libavif commit $expectedAvif, got $avifHead"
+          }
+
+          Write-Host "Verified dav1d=$dav1dHead libavif=$avifHead"
+
+      - name: Install build tools (meson, ninja, nasm)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pip install --upgrade meson ninja
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install nasm -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $nasmDir = "C:\Program Files\NASM"
+            if (Test-Path "$nasmDir\nasm.exe" -PathType Leaf) {
+              Add-Content -Path $env:GITHUB_PATH -Value $nasmDir
+              $env:PATH = "$nasmDir;$env:PATH"
+            }
+          }
+          nasm -v
+
+      - name: Build dav1d 1.5.4 (x64, shared, /MD)
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_PATH=%%i
+          if not defined VS_PATH exit /b 1
+          call "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat"
+          if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
+          meson setup build-dav1d-x64 extras\third_party\libheif\dav1d --buildtype=release --default-library=shared -Db_vscrt=md -Denable_tools=false -Denable_tests=false -Denable_examples=false --prefix="%CD%\dist-dav1d-x64"
+          if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
+          ninja -C build-dav1d-x64 install
+          if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
+          if not exist "dist-dav1d-x64\bin\dav1d.dll" exit /b 1
+          if not exist "dist-dav1d-x64\lib\dav1d.lib" exit /b 1
+          if not exist "dist-dav1d-x64\include\dav1d\dav1d.h" exit /b 1
+
+      - name: Configure and build libavif 1.4.2 (x64, shared, dav1d=SYSTEM, /MD)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dav1dRoot = (Resolve-Path "dist-dav1d-x64").Path -replace '\\', '/'
+          cmake -S extras/third_party/libavif -B build-libavif-x64 `
+            -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_SHARED_LIBS=ON `
+            -DAVIF_CODEC_DAV1D=SYSTEM `
+            -DAVIF_LIBYUV=OFF `
+            -DAVIF_BUILD_APPS=OFF `
+            -DAVIF_BUILD_TESTS=OFF `
+            -DAVIF_BUILD_EXAMPLES=OFF `
+            -DDAV1D_LIBRARY="$dav1dRoot/lib/dav1d.lib" `
+            -DDAV1D_INCLUDE_DIR="$dav1dRoot/include" `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake --build build-libavif-x64 --config Release --target avif --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stage and verify avif.dll + dav1d.dll linkage and runtime decode
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $binOut = "dist-libavif-x64/bin64"
+          $libOut = "dist-libavif-x64/lib64"
+          New-Item -ItemType Directory -Force -Path $binOut, $libOut | Out-Null
+
+          $avifDll = Get-ChildItem -Path "build-libavif-x64" -Recurse -Filter "avif.dll" -File |
+            Where-Object { $_.FullName -notmatch "\\CMakeFiles\\" -and $_.DirectoryName -match "\\Release$" } |
+            Select-Object -First 1
+          $avifLib = Get-ChildItem -Path "build-libavif-x64" -Recurse -Filter "avif.lib" -File |
+            Where-Object { $_.FullName -notmatch "\\CMakeFiles\\" -and $_.DirectoryName -match "\\Release$" } |
+            Select-Object -First 1
+          if (-not $avifDll) { throw "Missing required DLL: avif.dll" }
+          if (-not $avifLib) { throw "Missing required import library: avif.lib" }
+
+          Copy-Item -Path $avifDll.FullName -Destination (Join-Path $binOut "avif.dll") -Force
+          Copy-Item -Path "dist-dav1d-x64/bin/dav1d.dll" -Destination (Join-Path $binOut "dav1d.dll") -Force
+          Copy-Item -Path $avifLib.FullName -Destination (Join-Path $libOut "avif.lib") -Force
+
+          Write-Host "Staged avif.dll ($((Get-Item "$binOut/avif.dll").Length) bytes)"
+          Write-Host "Staged dav1d.dll ($((Get-Item "$binOut/dav1d.dll").Length) bytes)"
+          Write-Host "Staged avif.lib ($((Get-Item "$libOut/avif.lib").Length) bytes)"
+
+          python -c @"
+          import ctypes
+          import os
+          import struct
+
+          avif_dll_path = os.path.abspath('dist-libavif-x64/bin64/avif.dll')
+          dav1d_dll_path = os.path.abspath('dist-libavif-x64/bin64/dav1d.dll')
+          avif_lib_path = os.path.abspath('dist-libavif-x64/lib64/avif.lib')
+
+          # 1. Verify PE imports and zero vpxor xmm0 in avif.dll .text
+          data = open(avif_dll_path, 'rb').read()
+          pe_off = struct.unpack_from('<I', data, 0x3C)[0]
+          opt_off = pe_off + 24
+          magic = struct.unpack_from('<H', data, opt_off)[0]
+          assert magic == 0x20B, f'Expected PE32+ (0x20B), got {hex(magic)}'
+          num_sec = struct.unpack_from('<H', data, pe_off + 6)[0]
+          opt_size = struct.unpack_from('<H', data, pe_off + 20)[0]
+          imp_rva, _ = struct.unpack_from('<II', data, opt_off + 112 + 8)
+          sec_off = opt_off + opt_size
+          secs = [struct.unpack_from('<8sIIIIIIHHI', data, sec_off + i * 40) for i in range(num_sec)]
+
+          def rva_to_off(rva):
+              for s in secs:
+                  if s[2] <= rva < s[2] + max(s[1], s[3]):
+                      return s[4] + (rva - s[2])
+              return None
+
+          assert imp_rva != 0, 'Empty PE import table'
+          off = rva_to_off(imp_rva)
+          imports = []
+          while True:
+              _o, _ts, _fwd, name_rva, _f = struct.unpack_from('<IIIII', data, off)
+              if name_rva == 0:
+                  break
+              noff = rva_to_off(name_rva)
+              imports.append(data[noff:data.find(b'\x00', noff)].decode('ascii'))
+              off += 20
+          print('avif.dll PE imports:', imports)
+          assert any(i.lower() == 'dav1d.dll' for i in imports), f'dav1d.dll missing from imports: {imports}'
+
+          for s in secs:
+              if (s[9] & 0x20000000) and s[3] > 0:
+                  hits = data[s[4]:s[4] + s[3]].count(b'\xC5\xF9\xEF\xC0')
+                  assert hits == 0, f'Found {hits} vpxor_xmm0 hits in {s[0]!r}'
+          print('OK: avif.dll has 0 vpxor_xmm0 hits in executable sections')
+
+          # 2. Verify runtime load & dav1d codec registration
+          bin_dir = os.path.abspath('dist-libavif-x64/bin64')
+          os.add_dll_directory(bin_dir)
+          dav1d = ctypes.CDLL(dav1d_dll_path)
+          dav1d.dav1d_version.restype = ctypes.c_char_p
+          dav1d_ver = dav1d.dav1d_version()
+          print('dav1d_version:', dav1d_ver)
+          assert dav1d_ver == b'1.5.4', f'Unexpected dav1d_version: {dav1d_ver!r}'
+
+          avif = ctypes.CDLL(avif_dll_path)
+          avif.avifVersion.restype = ctypes.c_char_p
+          avif_ver = avif.avifVersion()
+          print('avifVersion:', avif_ver)
+          assert avif_ver and avif_ver.startswith(b'1.4.2'), f'Unexpected avifVersion: {avif_ver!r}'
+
+          avif.avifCodecName.argtypes = [ctypes.c_int, ctypes.c_uint32]
+          avif.avifCodecName.restype = ctypes.c_char_p
+          codec_dav1d = avif.avifCodecName(3, 1)  # AVIF_CODEC_CHOICE_DAV1D, AVIF_CODEC_FLAG_CAN_DECODE
+          codec_auto = avif.avifCodecName(0, 1)   # AVIF_CODEC_CHOICE_AUTO, AVIF_CODEC_FLAG_CAN_DECODE
+          print('avifCodecName(DAV1D, CAN_DECODE):', codec_dav1d)
+          print('avifCodecName(AUTO, CAN_DECODE):', codec_auto)
+          assert codec_dav1d == b'dav1d', f'Expected dav1d, got {codec_dav1d!r}'
+          assert codec_auto == b'dav1d', f'Expected dav1d, got {codec_auto!r}'
+
+          avif.avifDecoderCreate.restype = ctypes.c_void_p
+          avif.avifDecoderDestroy.argtypes = [ctypes.c_void_p]
+          dec = avif.avifDecoderCreate()
+          assert dec, 'avifDecoderCreate returned NULL'
+          avif.avifDecoderDestroy(dec)
+          print('OK: avifDecoderCreate/Destroy succeeded')
+
+          # 3. Verify import library symbols
+          lib_data = open(avif_lib_path, 'rb').read()
+          for sym in [
+              b'avifDecoderCreate',
+              b'avifDecoderSetIOMemory',
+              b'avifDecoderParse',
+              b'avifDecoderNthImage',
+              b'avifImageYUVToRGB',
+          ]:
+              assert sym in lib_data, f'Missing {sym!r} in avif.lib'
+              print(f'OK: {sym.decode()} in avif.lib')
+          "@
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload libavif x64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libavif-1.4.2-dav1d-1.5.4-x64
+          retention-days: 7
+          path: dist-libavif-x64/**
